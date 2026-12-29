@@ -1,22 +1,22 @@
 # Compound rules in real schemas
 
 How `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else` and dependencies are used in public schemas,
-what this project makes of them today, and what I suggest for each. Nothing here is built yet. Every
-suggestion changes only the Java types: the annotations, the checks and the recreated schema stay as
-they are, so each can be taken or left on its own.
+what this project made of them on that day, and what followed from it. "Today" below means before any
+of the suggestions was built. Every suggestion changes only the Java types: the annotations, the checks and the recreated schema stay as
+they are.
 
-## What to decide
+## The suggestions
 
-| | Suggestion | Schemas it touches |
-|---|---|---|
-| 1 | `allOf`: replace `extends` with a shared interface, in both styles | 68, against 23 where `extends` works |
-| 2 | Constants that each have a description: a Java enum | 39 |
-| 3 | Known strings or any other: one small string type with constants | 79 |
-| 4 | Properties that only a `then` names: use the type given there | 55 |
-| 5 | Name the options of a union after their tag or required property | 31 |
-| 6 | One value or a list of them: keep the union, add `asList()` | 166 |
+| | Suggestion | Schemas it touches | Built |
+|---|---|---|---|
+| 1 | `allOf`: replace `extends` with a shared interface, in both styles | 68, against 23 where `extends` works | not yet |
+| 2 | Constants that each have a description: a Java enum | 39 | not yet |
+| 3 | Known strings or any other: one small string type with constants | 79 | not yet |
+| 4 | Properties that only a `then` names: use the type given there | 55 | not yet |
+| 5 | Name the options of a union after their tag or required property | 31 | yes |
+| 6 | One value or a list of them: keep the union, add `asList()` | 166 | not yet |
 
-Everything else stays as it is.
+All six were accepted. Everything else stays as it is.
 
 ## What was counted
 

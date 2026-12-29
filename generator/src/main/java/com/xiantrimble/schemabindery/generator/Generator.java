@@ -65,7 +65,9 @@ public final class Generator {
     }
     Shapes shapes = new Shapes(store, options);
     Map<Key, Object> plans = plan(store, shapes, options.style());
-    Names names = new Names(options.basePackage(), plans.keySet());
+    Names names =
+        new Names(
+            options.basePackage(), plans.keySet(), (at, pointer) -> option(store, shapes, at, pointer));
     Map<Location, Key> whole = new LinkedHashMap<>();
     plans.keySet().stream().filter(key -> !key.part()).forEach(key -> whole.put(key.schema(), key));
     Map<String, ClassName> byPlace = new LinkedHashMap<>();
@@ -73,6 +75,16 @@ public final class Generator {
     Metadata metadata =
         new Metadata((at, pointer) -> byPlace.get(at.document().uri() + "#" + pointer));
     return new SourceWriter(options, store, shapes, plans, names, metadata).write();
+  }
+
+  /** A word for the alternative at a pointer into the document around a schema. */
+  private static String option(SchemaStore store, Shapes shapes, Location at, String pointer) {
+    int step = pointer.lastIndexOf('/');
+    int keyword = pointer.lastIndexOf('/', step - 1);
+    Location owner = store.child(at.document().location(), pointer.substring(0, keyword));
+    return shapes.optionName(
+        Facts.list(store, owner, pointer.substring(keyword + 1, step)),
+        Integer.parseInt(pointer.substring(step + 1)));
   }
 
   /** The version each document is read as. */

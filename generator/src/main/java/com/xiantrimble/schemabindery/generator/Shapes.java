@@ -546,6 +546,66 @@ final class Shapes {
     return out;
   }
 
+  /**
+   * A word for one of the alternatives of an {@code anyOf} or {@code oneOf}, or {@code null}.
+   *
+   * <p>That is the value of its tag, a property with one fixed text that no other alternative
+   * gives it, or else a required property that no other alternative mentions.
+   */
+  String optionName(List<Location> branches, int position) {
+    Location branch = branches.get(position);
+    if (names(branch).isEmpty()) {
+      return null;
+    }
+    String found = null;
+    int most = 1;
+    for (Map.Entry<String, String> tag : fixedTexts(branch).entrySet()) {
+      int with = 0;
+      int same = 0;
+      for (Location other : branches) {
+        String text = fixedTexts(other).get(tag.getKey());
+        with += text == null ? 0 : 1;
+        same += tag.getValue().equals(text) ? 1 : 0;
+      }
+      if (same == 1 && with > most) {
+        found = tag.getValue();
+        most = with;
+      }
+    }
+    if (found != null) {
+      return found;
+    }
+    for (Location part : together(branch)) {
+      if (part.map().get("required") instanceof List<?> required) {
+        for (Object name : required) {
+          boolean alone = true;
+          for (int i = 0; i < branches.size(); i++) {
+            alone &= i == position || !names(branches.get(i)).contains(name);
+          }
+          if (alone && branches.size() > 1 && name instanceof String text) {
+            return text;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /** The properties for which a schema allows a single text, sorted by name. */
+  private Map<String, String> fixedTexts(Location schema) {
+    Map<String, String> out = new java.util.TreeMap<>();
+    for (Location part : together(schema)) {
+      Facts.named(store, part, "properties")
+          .forEach(
+              (name, value) -> {
+                if (constant(value) instanceof String text) {
+                  out.put(name, text);
+                }
+              });
+    }
+    return out;
+  }
+
   private List<Branch> kindBranches(Location schema) {
     EnumSet<Kind> kinds = valueKinds(schema);
     if (kinds.equals(VALUES) || single(kinds) || kinds.isEmpty()) {

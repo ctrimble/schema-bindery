@@ -1,0 +1,104 @@
+package com.xiantrimble.schemabindery.tests;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.xiantrimble.schemabindery.generator.GeneratedFile;
+import com.xiantrimble.schemabindery.generator.Generator;
+import com.xiantrimble.schemabindery.generator.Options;
+import com.xiantrimble.schemabindery.generator.Style;
+import com.xiantrimble.schemabindery.runtime.Binder;
+import com.xiantrimble.schemabindery.runtime.Json;
+import com.xiantrimble.schemabindery.runtime.SchemaCatalog;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/** What Java makes of the patterns in docs/COMPOUND_RULES.md. */
+class CompoundRulesTest {
+  /** Generates, compiles, checks that the schema comes back, and returns the class. */
+  private static Class<?> type(String schema, Options options) {
+    List<GeneratedFile> files = new Generator(options).add("thing.json", schema).generate();
+    Compiled classes = Compiled.compile(files);
+    assertEquals(
+        Json.normalize(Json.parse(schema)),
+        Json.normalize(
+            SchemaCatalog.of(classes.type("p.Schemas")).documents().get("thing.json")));
+    return classes.type("p.Thing");
+  }
+
+  private static Class<?> type(String schema, Style style) {
+    return type(schema, Options.of("p").withStyle(style));
+  }
+
+  private static Class<?> nested(Class<?> outer, String name) {
+    return Arrays.stream(outer.getDeclaredClasses())
+        .filter(type -> type.getSimpleName().equals(name))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError(name + " isn't in " + nestedNames(outer)));
+  }
+
+  private static Set<String> nestedNames(Class<?> outer) {
+    return Arrays.stream(outer.getDeclaredClasses())
+        .map(Class::getSimpleName)
+        .filter(name -> !name.equals("Builder"))
+        .collect(Collectors.toSet());
+  }
+
+  private static void survives(Class<?> type, String value) {
+    Binder binder = Binder.create();
+    Object written = binder.write(binder.read(Json.parse(value), type));
+    assertEquals(Json.normalize(Json.parse(value)), Json.normalize(written));
+  }
+
+  // The names of alternatives
+
+  @ParameterizedTest
+  @EnumSource
+  void alternativesAreNamedAfterTheirTag(Style style) {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","properties":{"op":{"oneOf":[
+              {"type":"object","required":["kind"],
+               "properties":{"api":{"const":"v1"},"kind":{"const":"add"},"value":{}}},
+              {"type":"object","required":["kind"],
+               "properties":{"api":{"const":"v1"},"kind":{"enum":["remove-all"]}}},
+              {"type":"object","title":"By title","properties":{"kind":{"const":"x"}}}]}}}""",
+            style);
+    assertEquals(Set.of("Add", "RemoveAll", "ByTitle"), nestedNames(nested(thing, "Op")));
+    survives(thing, "{\"op\":{\"kind\":\"remove-all\"}}");
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void alternativesWithoutATagAreNamedAfterWhatOnlyTheyRequire(Style style) {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","properties":{"source":{"anyOf":[
+              {"type":"object","required":["rev","git"],
+               "properties":{"git":{"type":"string"},"rev":{"type":"string"}}},
+              {"type":"object","required":["path"],
+               "properties":{"path":{"type":"string"},"rev":{"type":"string"}}},
+              {"type":"object","properties":{"rev":{"type":"string"}}}]}}}""",
+            style);
+    assertEquals(Set.of("Git", "Path", "Option3"), nestedNames(nested(thing, "Source")));
+    survives(thing, "{\"source\":{\"path\":\"a\",\"rev\":\"b\"}}");
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void aTagThatMakesNoNameLeavesTheNumber(Style style) {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","properties":{"source":{"oneOf":[
+              {"type":"object","properties":{"v":{"const":"2.0"}}},
+              {"type":"object","properties":{"v":{"const":"-"}}}]}}}""",
+            style);
+    assertEquals(Set.of("Option1", "Option2"), nestedNames(nested(thing, "Source")));
+  }
+}
