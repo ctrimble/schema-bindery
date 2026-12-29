@@ -156,7 +156,12 @@ final class Names {
 
   // Nested types
 
-  private record Candidate(Key key, String name, int rank, boolean exact) {}
+  /**
+   * A name that a type could have.
+   *
+   * @param longer the name to try if others want this one too
+   */
+  private record Candidate(Key key, String name, String longer, int rank, boolean exact) {}
 
   private void nameNested(Key container, Map<Key, List<Key>> nested) {
     List<Key> keys = nested.getOrDefault(container, List.of());
@@ -168,7 +173,7 @@ final class Names {
       Candidate candidate = candidate(container, key);
       if (outerNames.contains(candidate.name.toLowerCase(Locale.ROOT))) {
         String longer = outer.simpleName() + candidate.name;
-        candidate = new Candidate(key, longer, candidate.rank, false);
+        candidate = new Candidate(key, longer, null, candidate.rank, false);
       }
       candidates.add(candidate);
     }
@@ -179,13 +184,15 @@ final class Names {
             Candidate::name,
             c -> c.rank * 2 + (c.exact ? 0 : 1),
             c -> c.key.schema().pointer() + (c.key.form() == Form.SHARED ? "#" : ""));
-    // The outer type's name in front reads better than a code, if that is still free.
+    // A name that says more, or has the outer type's in front, reads better than a code, if that is
+    // still free.
     Set<String> taken = new HashSet<>(outerNames);
     candidates.forEach(c -> taken.add(c.name.toLowerCase(Locale.ROOT)));
     List<Candidate> renamed = new ArrayList<>();
     for (Candidate c : candidates) {
       if (!settled.get(c.key).equals(c.name)) {
-        renamed.add(new Candidate(c.key, outer.simpleName() + c.name, 0, true));
+        String longer = c.longer != null ? c.longer : outer.simpleName() + c.name;
+        renamed.add(new Candidate(c.key, longer, null, 0, true));
       }
     }
     Map<String, Long> wanted =
@@ -205,13 +212,15 @@ final class Names {
     if (key.form() == Form.SHARED) {
       Candidate type =
           candidate(container, new Key(key.schema(), Form.OBJECT, false));
-      return new Candidate(key, type.name + "Like", 2, false);
+      return new Candidate(key, type.name + "Like", null, 2, false);
     }
     if (key.part()) {
-      return new Candidate(key, key.form() == Form.TUPLE ? "OfTuple" : "OfObject", 0, true);
+      return new Candidate(key, key.form() == Form.TUPLE ? "OfTuple" : "OfObject", null, 0, true);
     }
     // Reads the way from the container to the schema and names each step.
     StringBuilder name = new StringBuilder();
+    // The same without the conditions on the way to a property.
+    StringBuilder brief = new StringBuilder();
     Object value = container.schema().schema();
     int rank = 2;
     boolean exact = false;
@@ -234,6 +243,7 @@ final class Names {
       }
       String title =
           inner instanceof Map<?, ?> map && map.get("title") instanceof String text ? text : null;
+      int before = name.length();
       switch (keyword) {
         case "properties", "$defs", "definitions" -> {
           name.append(typeName(step));
@@ -265,9 +275,19 @@ final class Names {
             name.append(title != null ? typeName(title) : "Part" + (Integer.parseInt(step) + 1));
         default -> name.append(typeName(keyword));
       }
+      boolean passing =
+          Set.of("allOf", "then", "else", "dependentSchemas", "dependencies").contains(keyword);
+      if (!passing) {
+        brief.append(name, before, name.length());
+      }
       value = inner;
     }
-    return new Candidate(key, clear(name.toString()), rank, exact);
+    String whole = clear(name.toString());
+    return tokens.length > 2
+            && tokens[tokens.length - 2].equals("properties")
+            && brief.length() < name.length()
+        ? new Candidate(key, clear(brief.toString()), whole, 3, false)
+        : new Candidate(key, whole, null, rank, exact);
   }
 
   /** A tag such as {@code 2.0} makes a worse name than a number does. */

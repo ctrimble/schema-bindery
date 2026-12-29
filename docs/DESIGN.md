@@ -147,10 +147,11 @@ checks the rest. All of this is in one class, `Shapes`. The annotations and the
 checks don't depend on it, so any rule can be modeled another way later without
 losing information.
 
-Two shortcuts go beyond the strict answer, because it would be `Object` almost
+Three shortcuts go beyond the strict answer, because it would be `Object` almost
 everywhere: a schema that lists `properties` without `"type": "object"` is taken
-to be about objects, and an unbounded `integer` is a `Long`. `--strict-types`
-turns both off.
+to be about objects, an unbounded `integer` is a `Long`, and a property that
+only a `then` describes has the type it gets there, though the schema takes
+anything when the condition fails. `--strict-types` turns them off.
 
 - **`oneOf` / `anyOf`**: if the branches are different Java types, a sealed
   interface. Object branches implement it, other branches are small records
@@ -175,9 +176,9 @@ turns both off.
   that can't stand in for the inherited one, and where Java would see a circle, as in a document that
   builds on its own definition. This replaced `extends` ([the figures](COMPOUND_RULES.md)).
 - **`not`, `if`/`then`/`else`, dependencies, `unevaluated*`**: they narrow types
-  where they rule something out, and are always checked. A property named only in
-  `then` becomes a member, but its type is `Object`, since the schema says nothing
-  about it when the condition fails.
+  where they rule something out, and are always checked. A property that only a
+  `then`, an `else` or a dependency names becomes a member, with the type it gets there
+  if they agree on one. If one of them leaves its type open, it is `Object`.
 - **Recursive and dynamic references**: a class can simply mention itself. A
   dynamic reference that can lead to several places is `Object`, and the check
   follows the real path.

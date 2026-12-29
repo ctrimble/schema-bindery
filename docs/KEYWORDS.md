@@ -39,7 +39,7 @@ in the recreated schema. The columns say what else happens.
 | `allOf` | all | Type + Runtime | One class with all properties. It shares an interface with each class it builds on. |
 | `anyOf`, `oneOf` | all | Type + Runtime | Sealed interface, an enum or a class with constants for a list of strings, or optional members when the schema has its own properties. The first matching branch is bound. `oneOf` also fails if a second one matches. |
 | `not` | all | Type + Runtime | Kinds of value that it rules out don't appear in the Java type. |
-| `if` / `then` / `else` | 7+ | Type + Runtime | Properties inside them become optional members, typed only as far as every outcome agrees. The condition is checked. |
+| `if` / `then` / `else` | 7+ | Type + Runtime | Properties inside them become optional members, with the type that the outcomes agree on. Strict types make them `Object`, since the rule only holds with its condition. The condition is checked. |
 
 ## Objects
 

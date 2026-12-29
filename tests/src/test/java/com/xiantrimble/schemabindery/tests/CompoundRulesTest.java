@@ -1,6 +1,7 @@
 package com.xiantrimble.schemabindery.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
@@ -9,6 +10,7 @@ import com.xiantrimble.schemabindery.generator.Options;
 import com.xiantrimble.schemabindery.generator.Style;
 import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.Json;
+import com.xiantrimble.schemabindery.runtime.MisfitException;
 import com.xiantrimble.schemabindery.runtime.SchemaCatalog;
 import java.util.Arrays;
 import java.util.List;
@@ -294,5 +296,54 @@ class CompoundRulesTest {
     assertEquals(asList(thing, "more", "{}"), asList(thing, "more", "[{}]"));
     assertTrue(Arrays.stream(nested(thing, "Odd").getMethods()).noneMatch(m -> m.getName().equals("asList")));
     survives(thing, "{\"files\":\"a\",\"rules\":[{\"as_list\":\"x\"}],\"more\":{},\"sizes\":[1]}");
+  }
+
+  // Properties that only a condition brings with it
+
+  private static final String CONDITIONS =
+      """
+      {"type":"object","properties":{"type":{"enum":["disk","net"]},"open":{}},
+       "allOf":[
+         {"if":{"properties":{"type":{"const":"disk"}}},
+          "then":{"properties":{"path":{"type":"string"},"size":{"type":"integer"},"open":{"type":"string"},
+                                "with":{"type":"object","properties":{"a":{"type":"string"}}},
+                                "clash":{"type":"string"},"loose":{"type":"string"}}}},
+         {"if":{"properties":{"type":{"const":"net"}}},
+          "then":{"properties":{"path":{"type":"string","minLength":1},"size":{"type":"number"},
+                                "clash":{"type":"boolean"},"loose":{}}},
+          "else":{"properties":{"path":true}}}],
+       "dependentSchemas":{"open":{"properties":{"how":{"enum":["wide","half"]}}}}}""";
+
+  private static String member(Class<?> thing, String name) throws ReflectiveOperationException {
+    return thing.getDeclaredField(name).getType().getSimpleName();
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void aPropertyThatOnlyConditionsDescribeHasTheTypeTheyGiveIt(Style style) throws Exception {
+    Class<?> thing =
+        type(CONDITIONS.replace(",\n    \"else\":{\"properties\":{\"path\":true}}", ""), style);
+    assertEquals("String", member(thing, "path"));
+    assertEquals("BigDecimal", member(thing, "size"));
+    assertEquals("How", member(thing, "how"));
+    assertEquals("With", member(thing, "with"));
+    assertEquals("Object", member(thing, "open"));
+    assertEquals("Object", member(thing, "clash"));
+    assertEquals("Object", member(thing, "loose"));
+    survives(thing, "{\"type\":\"disk\",\"path\":\"a\",\"size\":1,\"with\":{\"a\":\"b\"},\"how\":\"wide\"}");
+    survives(thing, "{\"type\":\"net\",\"with\":null,\"clash\":true,\"loose\":[]}");
+    // Nothing describes "with" here, so the schema takes any value, but the class doesn't.
+    assertThrows(
+        MisfitException.class,
+        () -> Binder.create().read(Json.parse("{\"type\":\"net\",\"with\":5}"), thing));
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void strictTypesTakeAnythingWhereNoConditionHolds(Style style) throws Exception {
+    Class<?> thing = type(CONDITIONS, Options.of("p").withStyle(style).withStrictTypes(true));
+    assertEquals("Object", member(thing, "path"));
+    assertEquals("Object", member(thing, "with"));
+    survives(thing, "{\"type\":\"net\",\"with\":5}");
   }
 }
