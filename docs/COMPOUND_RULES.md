@@ -10,7 +10,7 @@ they are.
 | | Suggestion | Schemas it touches | Built |
 |---|---|---|---|
 | 1 | `allOf`: replace `extends` with a shared interface, in both styles | 68, against 23 where `extends` works | not yet |
-| 2 | Constants that each have a description: a Java enum | 39 | not yet |
+| 2 | Constants that each have a description: a Java enum | 39 | yes |
 | 3 | Known strings or any other: one small string type with constants | 79 | not yet |
 | 4 | Properties that only a `then` names: use the type given there | 55 | not yet |
 | 5 | Name the options of a union after their tag or required property | 31 | yes |

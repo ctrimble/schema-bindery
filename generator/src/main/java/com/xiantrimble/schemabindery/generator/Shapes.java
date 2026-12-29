@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -354,30 +355,76 @@ final class Shapes {
 
   // Values that the schema lists
 
-  /** The values an {@code enum} or {@code const} leaves, or {@code null} if there is neither. */
+  /**
+   * The values that {@code enum}, {@code const} and lists of constants leave, or {@code null} if
+   * there is none of them.
+   */
   List<Object> enumValues(Location schema) {
-    List<Object> out = null;
+    return enumValues(schema, true);
+  }
+
+  private List<Object> enumValues(Location schema, boolean constants) {
+    List<List<?>> lists = new ArrayList<>();
     for (Location part : together(schema)) {
-      for (List<?> values : ownValues(part)) {
-        if (out == null) {
-          out = new ArrayList<>(values);
-        } else {
-          out.removeIf(value -> values.stream().noneMatch(v -> Json.equal(v, value)));
-        }
+      lists.addAll(ownValues(part));
+      if (constants) {
+        ownGroups(part).stream().map(this::constants).filter(Objects::nonNull).forEach(lists::add);
       }
     }
-    if (out == null) {
+    if (lists.isEmpty()) {
       return null;
     }
     EnumSet<Kind> possible = facts.of(schema).possible();
-    List<Object> distinct = new ArrayList<>();
-    for (Object value : out) {
+    List<Object> out = new ArrayList<>();
+    for (Object value : lists.get(0)) {
       if (possible.contains(Facts.kind(value))
-          && distinct.stream().noneMatch(v -> Json.equal(v, value))) {
-        distinct.add(value);
+          && lists.stream().allMatch(list -> list.stream().anyMatch(v -> Json.equal(v, value)))
+          && out.stream().noneMatch(v -> Json.equal(v, value))) {
+        out.add(value);
       }
     }
-    return distinct;
+    return out;
+  }
+
+  /**
+   * The values of an {@code anyOf} or {@code oneOf} that lists constants, each with a description
+   * perhaps, or {@code null} if it holds anything else. A branch may list several values, unless it
+   * leads to an enum defined elsewhere, which keeps a type of its own.
+   */
+  private List<Object> constants(Group group) {
+    List<Object> out = new ArrayList<>();
+    for (Location branch : group.branches()) {
+      if (branch.map() == null) {
+        return null;
+      }
+      List<Object> values = enumValues(branch, false);
+      if (values == null && valueKinds(branch).isEmpty() && nullable(branch)) {
+        out.add(null);
+        continue;
+      }
+      if (values == null || values.size() > 1 && !Facts.references(store, branch).isEmpty()) {
+        return null;
+      }
+      out.addAll(values);
+    }
+    return out.stream().filter(Objects::nonNull).map(Json::normalize).distinct().count() > 1
+        ? out
+        : null;
+  }
+
+  /** The branch that stands for one constant, or {@code null}. */
+  Location constantBranch(Location schema, Object value) {
+    for (Group group : groups(schema)) {
+      if (constants(group) != null) {
+        for (Location branch : group.branches()) {
+          List<Object> values = enumValues(branch, false);
+          if (values != null && values.size() == 1 && Json.equal(values.get(0), value)) {
+            return branch;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   private static List<List<?>> ownValues(Location part) {
@@ -415,7 +462,8 @@ final class Shapes {
     List<Location> owners = new ArrayList<>();
     boolean constant = false;
     for (Location part : together(schema)) {
-      if (!ownValues(part).isEmpty()) {
+      if (!ownValues(part).isEmpty()
+          || ownGroups(part).stream().anyMatch(group -> constants(group) != null)) {
         owners.add(part);
         constant |= hasConst(part);
       }
