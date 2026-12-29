@@ -32,9 +32,10 @@ import java.util.function.Function;
  * <p>The rule is to start from what the schema rules out and pick the narrowest type that covers the
  * rest. A type promises only what the schema guarantees. Everything finer is checked at run time.
  *
- * <p>Two choices go further than that, because the strict answer would be {@code Object} almost
- * everywhere: a schema that lists properties but no type is taken to be about objects, and an
- * {@code integer} without bounds is a {@code Long}. Strict types leave both out.
+ * <p>Three choices go further than that, because the strict answer would be {@code Object} almost
+ * everywhere: a schema that lists properties but no type is taken to be about objects, an {@code
+ * integer} without bounds is a {@code Long}, and a property that only a {@code then} describes has
+ * the type it gets there. Strict types leave them out.
  */
 final class Shapes {
   private static final Set<String> SHAPING =
@@ -716,18 +717,29 @@ final class Shapes {
   /** Every property that a schema mentions, wherever it does so, in the schema's order. */
   Set<String> names(Location schema) {
     Set<String> out = new LinkedHashSet<>();
-    names(schema, out, new HashSet<>(), true);
+    names(schema, out, new HashSet<>(), Mentions.ALL);
     return out;
   }
 
   /** The properties that a schema mentions outside of alternatives and conditions. */
   private Set<String> sureNames(Location schema) {
     Set<String> out = new LinkedHashSet<>();
-    names(schema, out, new HashSet<>(), false);
+    names(schema, out, new HashSet<>(), Mentions.SURE);
     return out;
   }
 
-  private void names(Location schema, Set<String> out, Set<Location> seen, boolean all) {
+  /** Which mentions of a property count. */
+  private enum Mentions {
+    /** Those that always apply. */
+    SURE,
+    /** Also those in alternatives, and in conditions themselves. */
+    WITHOUT_OUTCOMES,
+    /** Also those that a condition or another property brings with it. */
+    ALL
+  }
+
+  private void names(
+      Location schema, Set<String> out, Set<Location> seen, Mentions which) {
     if (schema.map() == null || !seen.add(schema)) {
       return;
     }
@@ -735,19 +747,34 @@ final class Shapes {
     if (!Facts.referenceStandsAlone(schema)) {
       out.addAll(Facts.named(store, schema, "properties").keySet());
       next.addAll(Facts.list(store, schema, "allOf"));
-      if (all) {
+      if (which != Mentions.SURE) {
         ownGroups(schema).forEach(group -> next.addAll(group.branches()));
-        for (String keyword : List.of("if", "then", "else")) {
-          Location location = Facts.single(store, schema, keyword);
-          if (location != null && schema.map().containsKey("if")) {
-            next.add(location);
-          }
+        Location condition = Facts.single(store, schema, "if");
+        if (condition != null) {
+          next.add(condition);
         }
-        next.addAll(Facts.named(store, schema, "dependentSchemas").values());
-        next.addAll(Facts.named(store, schema, "dependencies").values());
+      }
+      if (which == Mentions.ALL) {
+        next.addAll(outcomes(schema));
       }
     }
-    next.forEach(location -> names(location, out, seen, all));
+    next.forEach(location -> names(location, out, seen, which));
+  }
+
+  /** The schemas that apply only when a condition holds or fails, or another property is there. */
+  private List<Location> outcomes(Location schema) {
+    List<Location> out = new ArrayList<>();
+    if (schema.map().containsKey("if")) {
+      for (String keyword : List.of("then", "else")) {
+        Location location = Facts.single(store, schema, keyword);
+        if (location != null) {
+          out.add(location);
+        }
+      }
+    }
+    out.addAll(Facts.named(store, schema, "dependentSchemas").values());
+    out.addAll(Facts.named(store, schema, "dependencies").values());
+    return out;
   }
 
   /** What is known about a part of a value: its type, and whether it can be null. */
@@ -817,7 +844,33 @@ final class Shapes {
   }
 
   private Known property(Location schema, String name) {
-    return about(schema, Kind.OBJECT, part -> ownProperty(part, name), new HashSet<>());
+    Known out = about(schema, Kind.OBJECT, part -> ownProperty(part, name), new HashSet<>());
+    if (strict || !(out.type() instanceof JavaType.Any)) {
+      return out;
+    }
+    JavaType described = outcomeType(schema, name);
+    return described == null ? out : new Known(described, out.nullable());
+  }
+
+  /**
+   * The type of a property that only the outcomes of conditions describe, if they agree on one, or
+   * else {@code null}. The schema allows any value for it when no condition holds.
+   */
+  private JavaType outcomeType(Location schema, String name) {
+    Set<String> elsewhere = new HashSet<>();
+    names(schema, elsewhere, new HashSet<>(), Mentions.WITHOUT_OUTCOMES);
+    if (elsewhere.contains(name)) {
+      return null;
+    }
+    JavaType out = JavaType.NEVER;
+    for (Location part : together(schema)) {
+      for (Location outcome : outcomes(part)) {
+        if (names(outcome).contains(name)) {
+          out = join(out, property(outcome, name).type());
+        }
+      }
+    }
+    return out instanceof JavaType.Any || out instanceof JavaType.Never ? null : out;
   }
 
   private Known ownProperty(Location part, String name) {
@@ -920,7 +973,7 @@ final class Shapes {
   /** The first place that declares a property. */
   private Location declaration(Location schema, String name) {
     Set<Location> seen = new LinkedHashSet<>();
-    names(schema, new LinkedHashSet<>(), seen, true);
+    names(schema, new LinkedHashSet<>(), seen, Mentions.ALL);
     for (Location part : seen) {
       if (!Facts.referenceStandsAlone(part)) {
         Location declared = Facts.named(store, part, "properties").get(name);
