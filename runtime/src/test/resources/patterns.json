@@ -1,0 +1,945 @@
+[
+ {
+  "pattern": "^.$",
+  "matches": [
+   "a",
+   "b",
+   "A"
+  ],
+  "misses": [
+   "\n",
+   "1-1",
+   "ab",
+   "abba",
+   "a\u0085b",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^\\w+\\b.\\w+$",
+  "matches": [
+   "1-1",
+   "a\u0085b",
+   "a b"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "\\bfoo\\b",
+  "matches": [
+   "foo",
+   "foo bar",
+   "\u00e9foo"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "a\\Bb",
+  "matches": [
+   "ab",
+   "abba",
+   "abc"
+  ],
+  "misses": [
+   "A",
+   "Z",
+   "a",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\v$",
+  "matches": [
+   "\u000b",
+   "\u000b",
+   "\u000b"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[\\b]$",
+  "matches": [
+   "\b",
+   "\b",
+   "\b"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\0$",
+  "matches": [
+   "\u0000",
+   "\u0000",
+   "\u0000"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\u{1F600}$",
+  "matches": [
+   "\ud83d\ude00"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\uD83D\\uDE00$",
+  "matches": [
+   "\ud83d\ude00"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\x41\\cA$",
+  "matches": [
+   "A\u0001"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^{a}$",
+  "matches": [
+   "{a}",
+   "{a}",
+   "{a}"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^a{,3}$",
+  "matches": [
+   "a{,3}"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^a{2}$",
+  "matches": [
+   "aa",
+   "aa",
+   "aa"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\h\\Z\\A$",
+  "matches": [
+   "hZA"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^(?<year_1>\\d+)-\\k<year_1>$",
+  "matches": [
+   "1-1"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^(a)(b)\\2\\1$",
+  "matches": [
+   "abba"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^(a)\\10$",
+  "matches": [],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[^\\S]$",
+  "matches": [
+   "\u2028",
+   "\u2029",
+   "\n"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[\\S]$",
+  "matches": [
+   "a",
+   "b",
+   "A"
+  ],
+  "misses": [
+   "\n",
+   "1-1",
+   "ab",
+   "abba",
+   "\u00a0",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^[^\\s\\d]$",
+  "matches": [
+   "a",
+   "b",
+   "A"
+  ],
+  "misses": [
+   "\n",
+   "0",
+   "ab",
+   "abba",
+   "\u00a0",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^[\\w-z]+$",
+  "matches": [
+   "a",
+   "b",
+   "ab"
+  ],
+  "misses": [
+   "\u0085",
+   "\u00df",
+   "\u00e9",
+   "\u03b1",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^\\p{Letter}+$",
+  "matches": [
+   "a",
+   "b",
+   "ab"
+  ],
+  "misses": [
+   "\n",
+   "0",
+   "1-1",
+   "9",
+   "\u0085",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^\\p{Script=Greek}+$",
+  "matches": [
+   "\u03b1",
+   "\u03b1\u03b2"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\p{Lu}\\P{Lu}$",
+  "matches": [
+   "A\u0001"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\p{Alphabetic}+$",
+  "matches": [
+   "a",
+   "b",
+   "ab"
+  ],
+  "misses": [
+   "\n",
+   "0",
+   "1-1",
+   "9",
+   "\u0085",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^\\p{White_Space}$",
+  "matches": [
+   "\u0085",
+   "\u2028",
+   "\u2029"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "a\u0085b",
+   "b",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\p{gc=Decimal_Number}$",
+  "matches": [
+   "0",
+   "9",
+   "\u0661"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\p{General_Category=Uppercase_Letter}$",
+  "matches": [
+   "A",
+   "Z"
+  ],
+  "misses": [
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^\\p{ASCII}+$",
+  "matches": [
+   "a",
+   "b",
+   "ab"
+  ],
+  "misses": [
+   "\u0085",
+   "\u00df",
+   "\u00e9",
+   "\u03b1",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^\\p{Any}$",
+  "matches": [
+   "a",
+   "b",
+   "A"
+  ],
+  "misses": [
+   "1-1",
+   "ab",
+   "abba",
+   "a\u0085b"
+  ]
+ },
+ {
+  "pattern": "^\\p{Assigned}$",
+  "matches": [
+   "a",
+   "b",
+   "A"
+  ],
+  "misses": [
+   "1-1",
+   "ab",
+   "abba",
+   "a\u0085b"
+  ]
+ },
+ {
+  "pattern": "^[\\p{L}\\d]+$",
+  "matches": [
+   "a",
+   "b",
+   "ab"
+  ],
+  "misses": [
+   "\n",
+   "1-1",
+   "\u0085",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^[^\\p{L}]$",
+  "matches": [
+   "0",
+   "9",
+   "\u0085"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "a\u0085b",
+   "b",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[a&&b]+$",
+  "matches": [
+   "a",
+   "b",
+   "ab"
+  ],
+  "misses": [
+   "A",
+   "Z",
+   "z",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[[a]$",
+  "matches": [
+   "a",
+   "[",
+   "["
+  ],
+  "misses": [
+   "Z",
+   "ab",
+   "abba",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[]$",
+  "matches": [],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[^]$",
+  "matches": [
+   "a",
+   "b",
+   "A"
+  ],
+  "misses": [
+   "1-1",
+   "ab",
+   "abba",
+   "a\u0085b"
+  ]
+ },
+ {
+  "pattern": "^[a^b]+$",
+  "matches": [
+   "a",
+   "b",
+   "ab"
+  ],
+  "misses": [
+   "A",
+   "Z",
+   "z",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\/\\-\\_$",
+  "matches": [
+   "/-_",
+   "/-_",
+   "/-_"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "(?<=a)b",
+  "matches": [
+   "ab",
+   "abba",
+   "abc"
+  ],
+  "misses": [
+   "A",
+   "Z",
+   "a",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "(?<!a)b",
+  "matches": [
+   "b",
+   "abba",
+   "a\u0085b"
+  ],
+  "misses": [
+   "A",
+   "Z",
+   "a",
+   "ab",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^(?:a|ab)(?=c)c$",
+  "matches": [
+   "ac",
+   "abc",
+   "abc"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\D\\W$",
+  "matches": [
+   "\u03b1\u03b2",
+   "a\n",
+   "&&"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[\\D]$",
+  "matches": [
+   "a",
+   "b",
+   "A"
+  ],
+  "misses": [
+   "0",
+   "ab",
+   "abba",
+   "a\u0085b"
+  ]
+ },
+ {
+  "pattern": "^[\\W]$",
+  "matches": [
+   "\u00e9",
+   "\u00df",
+   "\u03b1"
+  ],
+  "misses": [
+   "Z",
+   "_",
+   "a",
+   "ab",
+   "a\u0085b",
+   "b"
+  ]
+ },
+ {
+  "pattern": "^\\7$",
+  "matches": [
+   "\u0007"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\101$",
+  "matches": [
+   "A",
+   "A",
+   "A"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^a$|^$",
+  "matches": [
+   "",
+   "a",
+   "a"
+  ],
+  "misses": [
+   "Z",
+   "ab",
+   "abba",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[\\d-x]+$",
+  "matches": [
+   "0",
+   "9",
+   "1-1"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[a\\]b]+$",
+  "matches": [
+   "a",
+   "b",
+   "ab"
+  ],
+  "misses": [
+   "A",
+   "Z",
+   "z",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\p{Punctuation}+$",
+  "matches": [
+   "_",
+   "-",
+   "&"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\p{Emoji}$",
+  "matches": [
+   "0",
+   "9",
+   "\ud83d\ude00"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\p{sc=Han}$",
+  "matches": [
+   "\u4e2d"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[\\-a]+$",
+  "matches": [
+   "a",
+   "aaa",
+   "-"
+  ],
+  "misses": [
+   "Z",
+   "ab",
+   "abba",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^x*?$",
+  "matches": [
+   "",
+   "",
+   "xx"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\u00e9$",
+  "matches": [
+   "\u00e9",
+   "\u00e9",
+   "\u00e9"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u2028"
+  ]
+ },
+ {
+  "pattern": "^\\cz$",
+  "matches": [
+   "\u001a"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^[\\ca]$",
+  "matches": [
+   "\u0001"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^\\s$",
+  "matches": [
+   "\u2028",
+   "\u2029",
+   "\n"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^ $",
+  "matches": [
+   " ",
+   " ",
+   " "
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^#$",
+  "matches": [
+   "#",
+   "#",
+   "#"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ },
+ {
+  "pattern": "^a b$",
+  "matches": [
+   "a b",
+   "a b",
+   "a b"
+  ],
+  "misses": [
+   "Z",
+   "a",
+   "ab",
+   "b",
+   "\u0085",
+   "\u00e9"
+  ]
+ }
+]
