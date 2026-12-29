@@ -4,8 +4,8 @@ JSON Schema binding for Java.
 
 Schema Bindery isn't licensed yet. All rights are reserved until a license is added.
 
-Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson, check
-the schema's rules as they do, and can give the schemas back.
+Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson, report what
+breaks the schema's rules, and can give the schemas back.
 
 This is a first version. [docs/DESIGN.md](docs/DESIGN.md) explains the choices and
 [docs/KEYWORDS.md](docs/KEYWORDS.md) covers every keyword from draft 4 to 2020-12.
@@ -38,13 +38,23 @@ Order order = mapper.readValue(json, Order.class);
 String text = mapper.writeValueAsString(order);
 ```
 
-A value that breaks a rule is refused, with its place and the rule:
+Reading takes what it can. A value that breaks a rule still gives you an object, and the check lists
+everything that is wrong with it:
+
+```java
+Binder.create().validate(order).forEach(System.out::println);
+```
 
 ```
 /lines has 0 items and needs at least 1 (order.schema.json#/properties/lines/minItems)
 ```
 
-`new SchemaModule(Binder.create().checkOnWrite(false))` turns a check off.
+What a field can't hold, such as a text where a number belongs, is in `order.getUnfitValues()`. Only a
+document of the wrong kind, such as a list for a class with properties, stops the reading. An object
+that breaks a rule isn't written.
+
+`new SchemaModule(Binder.create().checkOnRead(true))` refuses broken values when reading, and
+`checkOnWrite(false)` writes them.
 
 An application needs the `annotations`, `runtime` and `jackson2` or `jackson3` jars. It never needs
 the generator.

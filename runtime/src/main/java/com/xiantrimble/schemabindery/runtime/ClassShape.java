@@ -7,6 +7,7 @@ import com.xiantrimble.schemabindery.annotation.Position;
 import com.xiantrimble.schemabindery.annotation.Presence;
 import com.xiantrimble.schemabindery.annotation.Property;
 import com.xiantrimble.schemabindery.annotation.RemainingItems;
+import com.xiantrimble.schemabindery.annotation.UnfitValues;
 import com.xiantrimble.schemabindery.annotation.Value;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -49,6 +50,10 @@ final class ClassShape {
   final List<Member> positions;
   Member others;
   Member remaining;
+
+  /** Holds what the others can't. */
+  Member unfit;
+
   Member whole;
 
   /** Whether {@link #whole} holds a JSON {@code null}, or there is no object then. */
@@ -110,6 +115,8 @@ final class ClassShape {
     } else if (field.isAnnotationPresent(ExplicitNulls.class)) {
       nulls = member;
       tracked = Set.of(field.getAnnotation(ExplicitNulls.class).value());
+    } else if (field.isAnnotationPresent(UnfitValues.class)) {
+      unfit = member;
     } else if (field.isAnnotationPresent(Value.class)) {
       whole = member;
       wholeNullable = field.getAnnotation(Value.class).nullable();
@@ -130,6 +137,9 @@ final class ClassShape {
         values[member.index] = Boolean.FALSE;
       }
     }
+    if (unfit != null) {
+      values[unfit.index] = Map.of();
+    }
     return values;
   }
 
@@ -146,6 +156,11 @@ final class ClassShape {
       }
       ((Set<String>) values[nulls.index]).add(name);
     }
+  }
+
+  /** Says whether a null in Java always stands for a null in the JSON, so that absence needs a note. */
+  boolean assumesNull(String name, Member member) {
+    return member.nullable && !tracked.contains(name) && !presence.containsKey(name);
   }
 
   /** Says whether a member that is null in Java is null in the JSON too, and not absent. */

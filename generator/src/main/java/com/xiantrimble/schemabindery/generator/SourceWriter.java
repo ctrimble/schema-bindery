@@ -21,6 +21,7 @@ import com.xiantrimble.schemabindery.annotation.Position;
 import com.xiantrimble.schemabindery.annotation.Presence;
 import com.xiantrimble.schemabindery.annotation.Property;
 import com.xiantrimble.schemabindery.annotation.RemainingItems;
+import com.xiantrimble.schemabindery.annotation.UnfitValues;
 import com.xiantrimble.schemabindery.annotation.Union;
 import com.xiantrimble.schemabindery.annotation.Value;
 import com.xiantrimble.schemabindery.generator.JavaType.Form;
@@ -652,6 +653,10 @@ final class SourceWriter {
           options.jackson() && plan.matching().isEmpty());
     }
     methods.forEach(out::addMethod);
+    Set<String> taken = new HashSet<>();
+    members.forEach(member -> taken.add(member.name().toLowerCase(Locale.ROOT)));
+    maps.values().forEach(name -> taken.add(name.toLowerCase(Locale.ROOT)));
+    addUnfit(out, fields, unfitName(taken));
     if (!plan.matching().isEmpty()) {
       emptyConstructor(out);
       needsModule(out, self);
@@ -734,6 +739,44 @@ final class SourceWriter {
     fields.add(name);
     methods.add(getter.build());
     methods.add(setter(name, type, false));
+  }
+
+  private static final CodeBlock UNFIT_NOTE =
+      CodeBlock.of(
+          "What the JSON has that fits no other member, by its JSON Pointer from here. It is written"
+              + " back,\nunless there is something else in its place by then.\n");
+
+  private static String unfitName(Set<String> taken) {
+    return taken.contains("unfitvalues") ? "unfitValues_" + Names.hash("") : "unfitValues";
+  }
+
+  /** Adds the map for what doesn't fit. It counts when objects are compared. */
+  private void addUnfit(TypeSpec.Builder out, List<String> fields, String name) {
+    TypeName type = typeName(new MapOf(JavaType.ANY));
+    FieldSpec.Builder field =
+        FieldSpec.builder(type, name, Modifier.PRIVATE)
+            .addAnnotation(UnfitValues.class)
+            .initializer("$T.of()", Map.class);
+    out.addField(field.build());
+    fields.add(name);
+    out.addMethod(
+        MethodSpec.methodBuilder("get" + Names.capital(name))
+            .addModifiers(Modifier.PUBLIC)
+            .addJavadoc(UNFIT_NOTE)
+            .returns(type)
+            .addStatement("return $N", name)
+            .build());
+    out.addMethod(setter(name, type, false));
+  }
+
+  private Component unfitComponent(String name) {
+    List<AnnotationSpec> annotations = new ArrayList<>();
+    annotations.add(AnnotationSpec.builder(UnfitValues.class).build());
+    if (options.jackson()) {
+      annotations.add(AnnotationSpec.builder(ClassName.get(JACKSON, "JsonIgnore")).build());
+    }
+    return new Component(
+        name, typeName(new MapOf(JavaType.ANY)), annotations, "mapOrEmpty", null, null, null);
   }
 
   private List<AnnotationSpec> keywords(Shapes.Member member) {
@@ -830,6 +873,9 @@ final class SourceWriter {
     return out.build();
   }
 
+  /** What a tuple's members can't be called. */
+  private static final Set<String> TUPLE_NAMES = Set.of("remainingitems", "unfitvalues");
+
   private TypeSpec.Builder tuple(Key key) {
     Shapes.TuplePlan plan = (Shapes.TuplePlan) plans.get(key);
     ClassName self = names.of(key);
@@ -837,7 +883,7 @@ final class SourceWriter {
     jacksonClass(out);
     List<String> fields = new ArrayList<>();
     List<MethodSpec> methods = new ArrayList<>();
-    List<Named> members = named(plan.positions(), Set.of("remainingitems"), true);
+    List<Named> members = named(plan.positions(), TUPLE_NAMES, true);
     for (Named named : members) {
       Shapes.Member member = named.member();
       FieldSpec.Builder field =
@@ -865,6 +911,7 @@ final class SourceWriter {
               .build());
       methods.add(setter("remainingItems", type, false));
     }
+    addUnfit(out, fields, "unfitValues");
     methods.forEach(out::addMethod);
     emptyConstructor(out);
     needsModule(out, self);
@@ -898,7 +945,11 @@ final class SourceWriter {
     out.addMethod(constructor.build());
     out.addMethod(getter.build());
     out.addMethod(setter("value", type, false));
-    common(out, self, List.of("value"));
+    List<String> fields = new ArrayList<>(List.of("value"));
+    if (holdsOthers(content)) {
+      addUnfit(out, fields, "unfitValues");
+    }
+    common(out, self, fields);
     return out;
   }
 
@@ -978,6 +1029,9 @@ final class SourceWriter {
               AnnotationSpec.builder(OtherProperties.class).build(),
               options.jackson() && plan.matching().isEmpty()));
     }
+    Set<String> taken = new HashSet<>();
+    components.forEach(c -> taken.add(c.name().toLowerCase(Locale.ROOT)));
+    components.add(unfitComponent(unfitName(taken)));
     recordBody(out, key, components, !plan.matching().isEmpty());
     return out;
   }
@@ -1004,7 +1058,7 @@ final class SourceWriter {
     Shapes.TuplePlan plan = (Shapes.TuplePlan) plans.get(key);
     TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(names.of(key)));
     List<Component> components = new ArrayList<>();
-    for (Named named : named(plan.positions(), Set.of("remainingitems"), true)) {
+    for (Named named : named(plan.positions(), TUPLE_NAMES, true)) {
       Shapes.Member member = named.member();
       components.add(
           new Component(
@@ -1027,6 +1081,7 @@ final class SourceWriter {
               null,
               null));
     }
+    components.add(unfitComponent("unfitValues"));
     recordBody(out, key, components, true);
     return out;
   }
@@ -1041,16 +1096,40 @@ final class SourceWriter {
     if (options.jackson()) {
       value.addAnnotation(ClassName.get(JACKSON, "JsonValue"));
     }
-    out.recordConstructor(MethodSpec.constructorBuilder().addParameter(value.build()).build());
+    MethodSpec.Builder header = MethodSpec.constructorBuilder().addParameter(value.build());
     MethodSpec.Builder compact = MethodSpec.compactConstructorBuilder().addModifiers(Modifier.PUBLIC);
-    if (options.jackson()) {
-      compact.addAnnotation(delegating());
-    }
     if (copy(content) != null) {
       compact.addStatement("value = $T.$L(value)", Immutable.class, copy(content));
     }
+    // What makes one from its value alone.
+    MethodSpec.Builder creator = compact;
+    if (holdsOthers(content)) {
+      Component unfit = unfitComponent("unfitValues");
+      header.addParameter(
+          ParameterSpec.builder(unfit.type(), unfit.name())
+              .addAnnotations(unfit.annotations())
+              .build());
+      compact.addStatement("unfitValues = $T.$L(unfitValues)", Immutable.class, unfit.copy());
+      creator =
+          MethodSpec.constructorBuilder()
+              .addModifiers(Modifier.PUBLIC)
+              .addParameter(typeName(content), "value")
+              .addStatement("this(value, $T.of())", Map.class);
+    }
+    if (options.jackson()) {
+      creator.addAnnotation(delegating());
+    }
+    out.recordConstructor(header.build());
     out.addMethod(compact.build());
+    if (creator != compact) {
+      out.addMethod(creator.build());
+    }
     return out;
+  }
+
+  /** Whether some of the values in a list or a map could turn out not to fit. */
+  private static boolean holdsOthers(JavaType content) {
+    return content instanceof ListOf || content instanceof MapOf;
   }
 
   private static AnnotationSpec delegating() {

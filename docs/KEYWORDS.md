@@ -46,9 +46,9 @@ in the recreated schema. The columns say what else happens.
 | Keyword | Drafts | Strategy | How |
 |---|---|---|---|
 | `properties` | all | Type, Native | A member each, in the schema's order. `@JsonProperty` holds the exact JSON name. |
-| `required` | all | Runtime | Checked on reading and writing. `null` doesn't count as present unless the schema allows null. |
+| `required` | all | Runtime | Checked. `null` doesn't count as present unless the schema allows null. |
 | `additionalProperties` (schema or `true`) | all | Type, Native | A map with the schema's value type. |
-| `additionalProperties: false` | all | Type + Runtime | No map, unknown names are refused. In a class merged from `allOf`, the check still follows the letter of the rule. |
+| `additionalProperties: false` | all | Type + Runtime | No map for others. Unknown names are kept in `unfitValues` and reported. In a class merged from `allOf`, the check still follows the letter of the rule. |
 | `patternProperties` | all | Type + Runtime | One typed map per pattern. |
 | `propertyNames` | 6+ | Runtime | |
 | `minProperties`, `maxProperties` | all | Runtime | |

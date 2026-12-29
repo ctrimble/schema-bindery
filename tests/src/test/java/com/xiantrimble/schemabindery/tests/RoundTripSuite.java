@@ -3,6 +3,8 @@ package com.xiantrimble.schemabindery.tests;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.xiantrimble.schemabindery.annotation.Catalog;
+import com.xiantrimble.schemabindery.annotation.Position;
+import com.xiantrimble.schemabindery.annotation.Property;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
@@ -12,11 +14,15 @@ import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.MisfitException;
 import com.xiantrimble.schemabindery.runtime.SchemaCatalog;
 import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -115,12 +121,16 @@ abstract class RoundTripSuite {
     assertEquals("", String.join("\n", wrong));
   }
 
+  /**
+   * Reads each of the suite's values, right or wrong. The object must get the suite's answer, and
+   * give the value back as it was.
+   */
   @Test
   void valuesSurviveTheClasses() {
-    Binder binder = Binder.create();
+    Binder binder = Binder.create().checkOnWrite(false);
+    Binder checking = Binder.create().checkOnRead(true);
     List<String> wrong = new ArrayList<>();
-    Map<String, Integer> misfits = new TreeMap<>();
-    int[] count = new int[3];
+    int[] count = new int[4];
     packages.forEach(
         (c, name) -> {
           Class<?> type = root(name);
@@ -128,75 +138,92 @@ abstract class RoundTripSuite {
             String label = c + " / " + i.description();
             try {
               Object read = binder.read(i.data(), type);
-              if (!i.valid()) {
-                wrong.add(label + " was read, though it is invalid");
-                continue;
+              count[i.valid() ? 0 : 1]++;
+              if (binder.validate(read, type).isEmpty() != i.valid()) {
+                wrong.add(label + " got the wrong answer: " + binder.validate(read, type));
               }
               Object written = binder.write(read);
               if (!Json.equal(i.data(), written)) {
                 wrong.add(label + ": " + Json.write(i.data()) + " became " + Json.write(written));
               }
-              count[0]++;
-            } catch (SchemaViolationException e) {
-              if (i.valid()) {
-                wrong.add(label + ": " + e.getMessage());
-              }
-              count[1]++;
             } catch (MisfitException e) {
-              count[2]++;
-              misfits.merge(c.file(), 1, Integer::sum);
-              if (strict) {
+              count[i.valid() ? 2 : 3]++;
+              if (strict && i.valid()) {
                 wrong.add(label + ": " + e.getMessage() + " " + Json.write(c.schema()));
               }
             } catch (RuntimeException e) {
               wrong.add(label + " threw " + e);
             }
+            try {
+              checking.read(i.data(), type);
+              if (!i.valid()) {
+                wrong.add(label + " wasn't refused");
+              }
+            } catch (SchemaViolationException e) {
+              if (i.valid()) {
+                wrong.add(label + ": " + e.getMessage());
+              }
+            } catch (MisfitException e) {
+              // Counted above.
+            }
           }
         });
     System.out.println(
-        style + (strict ? ", strict" : ", usual") + " types. Read and written: " + count[0] + ", refused as invalid: " + count[1]
-            + ", valid but no fit for the class: " + count[2] + " " + misfits);
+        "%s, %s types. Read and written: %d valid, %d invalid. Of the wrong kind for the class: %d valid, %d invalid"
+            .formatted(
+                style, strict ? "strict" : "usual", count[0], count[1], count[2], count[3]));
     assertEquals("", String.join("\n", wrong));
   }
 
   /**
-   * Tries every value in the suite against every schema. Whatever the checks accept must fit the
-   * Java types, and come out as it went in.
+   * Tries every value in the suite against every schema. Whatever can be read must come out as it
+   * went in and get the answer that the JSON gets. What the rules accept can always be read.
    */
   @Test
-  void acceptedValuesAlwaysFit() {
+  void anyValueSurvivesAnyClass() {
     Map<String, Object> values = new TreeMap<>();
     for (Suite.Case c : packages.keySet()) {
       c.instances().forEach(i -> values.put(Json.normalize(i.data()), i.data()));
     }
-    Binder binder = Binder.create().checkOnRead(false).checkOnWrite(false);
-    List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<>());
-    java.util.concurrent.atomic.AtomicInteger count = new java.util.concurrent.atomic.AtomicInteger();
+    Binder binder = Binder.create().checkOnWrite(false);
+    List<String> wrong = Collections.synchronizedList(new ArrayList<>());
+    Map<String, Integer> count = new ConcurrentSkipListMap<>();
     packages.entrySet().parallelStream().forEach(
         entry -> {
           SchemaCatalog catalog = catalog(entry.getValue());
           Class<?> type = root(entry.getValue());
           for (Object value : values.values()) {
-            if (!catalog.validator().isValid(catalog.location(type), value)) {
-              continue;
-            }
-            count.incrementAndGet();
+            boolean valid = catalog.validator().isValid(catalog.location(type), value);
             String label = entry.getKey() + " / " + Json.write(value);
             try {
-              Object written = binder.write(binder.read(value, type));
+              Object read = binder.read(value, type);
+              Object written = binder.write(read);
               if (!Json.equal(value, written)) {
                 wrong.add(label + " became " + Json.write(written));
+              } else if (binder.validate(read, type).isEmpty() != valid) {
+                wrong.add(label + " got the wrong answer");
               }
+              count.merge(valid ? "valid" : "invalid", 1, Integer::sum);
             } catch (MisfitException e) {
-              if (strict) {
+              count.merge("wrong kind", 1, Integer::sum);
+              if (strict && valid) {
                 wrong.add(label + ": " + e.getMessage());
+              }
+              if (!e.getMessage().startsWith("The value")
+                  || value instanceof Map && has(type, Property.class)
+                  || value instanceof List && has(type, Position.class)) {
+                wrong.add(label + " stopped the reading: " + e.getMessage());
               }
             } catch (RuntimeException e) {
               wrong.add(label + " threw " + e);
             }
           }
         });
-    System.out.println("Accepted and tried: " + count + " of " + values.size() + " values");
+    System.out.println("Any value in any class: " + count);
     assertEquals("", String.join("\n", wrong.stream().sorted().limit(20).toList()));
+  }
+
+  private static boolean has(Class<?> type, Class<? extends Annotation> annotation) {
+    return Arrays.stream(type.getDeclaredFields()).anyMatch(f -> f.isAnnotationPresent(annotation));
   }
 }

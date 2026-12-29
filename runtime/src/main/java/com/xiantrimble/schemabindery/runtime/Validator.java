@@ -44,6 +44,16 @@ public final class Validator {
     return ok ? List.of() : violations;
   }
 
+  /** Lists the rules that a part of a value breaks, given the schemas that apply around it. */
+  List<Violation> validate(Location schema, Object value, List<Location> around) {
+    List<Violation> violations = new ArrayList<>();
+    Run run = new Run(violations);
+    for (Location outer : around) {
+      run.scope.add(outer.resource);
+    }
+    return check(schema, value, run) ? List.of() : violations;
+  }
+
   /** Says whether a value matches a schema. */
   public boolean isValid(Location schema, Object value) {
     return check(schema, value, new Run(null));

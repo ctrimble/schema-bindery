@@ -1,7 +1,7 @@
 package com.xiantrimble.schemabindery.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.xiantrimble.schemabindery.annotation.Property;
@@ -11,10 +11,11 @@ import com.xiantrimble.schemabindery.generator.Options;
 import com.xiantrimble.schemabindery.generator.Style;
 import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.Json;
-import com.xiantrimble.schemabindery.runtime.MisfitException;
 import com.xiantrimble.schemabindery.runtime.SchemaCatalog;
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -333,10 +334,13 @@ class CompoundRulesTest {
     assertEquals("Object", member(thing, "loose"));
     survives(thing, "{\"type\":\"disk\",\"path\":\"a\",\"size\":1,\"with\":{\"a\":\"b\"},\"how\":\"wide\"}");
     survives(thing, "{\"type\":\"net\",\"with\":null,\"clash\":true,\"loose\":[]}");
-    // Nothing describes "with" here, so the schema takes any value, but the class doesn't.
-    assertThrows(
-        MisfitException.class,
-        () -> Binder.create().read(Json.parse("{\"type\":\"net\",\"with\":5}"), thing));
+    // Nothing describes "with" here, so the schema takes any value. The member can't hold it, so
+    // the object keeps it apart.
+    Object net = Binder.create().read(Json.parse("{\"type\":\"net\",\"with\":5}"), thing);
+    assertNull(JacksonTests.get(net, "with"));
+    assertEquals(Map.of("/with", new BigDecimal(5)), JacksonTests.get(net, "unfitValues"));
+    assertEquals(List.of(), Binder.create().validate(net));
+    survives(thing, "{\"type\":\"net\",\"with\":5}");
   }
 
   @ParameterizedTest
