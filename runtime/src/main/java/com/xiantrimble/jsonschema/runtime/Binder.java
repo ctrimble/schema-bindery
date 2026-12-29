@@ -83,7 +83,7 @@ public final class Binder {
     if (checkOnRead) {
       check(json, type);
     }
-    return type.cast(bind(json, type, ""));
+    return type.cast(bind(json, type, new Spot("", List.of())));
   }
 
   /**
@@ -125,7 +125,32 @@ public final class Binder {
 
   // Reading
 
-  private Object bind(Object json, Type type, String at) {
+  /** Where in the value the work is, and the schemas of the generated classes around it. */
+  private record Spot(String at, List<SchemaStore.Location> around) {
+    Spot step(String name) {
+      return new Spot(at + "/" + Dialect.escape(name), around);
+    }
+
+    /** Goes into a generated class. Only dynamic references care which ones came before. */
+    Spot into(Class<?> type) {
+      if (!isGenerated(type)) {
+        return this;
+      }
+      SchemaCatalog catalog = SchemaCatalog.containing(type);
+      if (!catalog.store().usesDynamicReferences()) {
+        return this;
+      }
+      List<SchemaStore.Location> longer = new ArrayList<>(around);
+      longer.add(catalog.location(type));
+      return new Spot(at, longer);
+    }
+
+    String place() {
+      return at.isEmpty() ? "The value" : at;
+    }
+  }
+
+  private Object bind(Object json, Type type, Spot at) {
     if (type == Object.class) {
       return json;
     }
@@ -157,7 +182,7 @@ public final class Binder {
     return converter.read(json, type);
   }
 
-  private Object bindGeneric(Object json, ParameterizedType type, String at) {
+  private Object bindGeneric(Object json, ParameterizedType type, Spot at) {
     if (json == null) {
       return null;
     }
@@ -168,7 +193,7 @@ public final class Binder {
       }
       List<Object> out = new ArrayList<>(list.size());
       for (int i = 0; i < list.size(); i++) {
-        out.add(bind(list.get(i), arguments[0], at + "/" + i));
+        out.add(bind(list.get(i), arguments[0], at.step(Integer.toString(i))));
       }
       return out;
     }
@@ -177,13 +202,13 @@ public final class Binder {
         throw mismatch(json, Map.class, at);
       }
       Map<Object, Object> out = new LinkedHashMap<>();
-      map.forEach((name, value) -> out.put(name, bind(value, arguments[1], step(at, name))));
+      map.forEach((name, value) -> out.put(name, bind(value, arguments[1], at.step((String) name))));
       return out;
     }
     return converter.read(json, type);
   }
 
-  private static Object bindNumber(Object json, Class<?> type, String at) {
+  private static Object bindNumber(Object json, Class<?> type, Spot at) {
     if (!(json instanceof Number number)) {
       throw mismatch(json, type, at);
     }
@@ -202,12 +227,12 @@ public final class Binder {
         return decimal.toBigIntegerExact();
       }
     } catch (ArithmeticException e) {
-      throw new MisfitException(place(at) + " doesn't fit a Java " + type.getSimpleName());
+      throw new MisfitException(at.place() + " doesn't fit a Java " + type.getSimpleName());
     }
     throw mismatch(json, type, at);
   }
 
-  private Object bindUnion(Object json, Class<?> type, String at) {
+  private Object bindUnion(Object json, Class<?> type, Spot at) {
     Union union = type.getAnnotation(Union.class);
     SchemaCatalog catalog = null;
     for (Union.Branch branch : union.value()) {
@@ -220,16 +245,16 @@ public final class Binder {
         }
         SchemaStore.Location schema =
             catalog.store().child(catalog.location(type), branch.at());
-        if (!catalog.validator().isValid(schema, json)) {
+        if (!catalog.validator().isValid(schema, json, at.around())) {
           continue;
         }
       }
-      return bind(json, branch.type(), at);
+      return bind(json, branch.type(), at.into(type));
     }
     if (json == null) {
       return null;
     }
-    throw new MisfitException(place(at) + " fits none of the types of " + type.getName());
+    throw new MisfitException(at.place() + " fits none of the types of " + type.getName());
   }
 
   private static boolean isOneOf(Object json, String[] types) {
@@ -242,7 +267,8 @@ public final class Binder {
     return false;
   }
 
-  private Object bindObject(Object json, Class<?> type, String at) {
+  private Object bindObject(Object json, Class<?> type, Spot outer) {
+    Spot at = outer.into(type);
     ClassShape shape = SHAPES.get(type);
     Object[] values = shape.values();
     if (shape.whole != null) {
@@ -270,7 +296,7 @@ public final class Binder {
           String name = (String) key;
           Member member = shape.properties.get(name);
           if (member != null) {
-            values[member.index()] = bind(value, member.type(), step(at, name));
+            values[member.index()] = bind(value, member.type(), at.step((String) name));
             Member present = shape.presence.get(name);
             if (present != null) {
               values[present.index()] = Boolean.TRUE;
@@ -286,24 +312,24 @@ public final class Binder {
           }
           if (target == null) {
             throw new MisfitException(
-                type.getName() + " has no place for " + place(step(at, name)));
+                type.getName() + " has no place for " + at.step(name).place());
           }
           Type valueType = ((ParameterizedType) target.type()).getActualTypeArguments()[1];
           @SuppressWarnings("unchecked")
           Map<String, Object> others = (Map<String, Object>) values[target.index()];
-          others.put(name, bind(value, valueType, step(at, name)));
+          others.put(name, bind(value, valueType, at.step((String) name)));
         });
     return shape.create(values);
   }
 
-  private void bindTuple(Object json, ClassShape shape, Object[] values, String at) {
+  private void bindTuple(Object json, ClassShape shape, Object[] values, Spot at) {
     if (!(json instanceof List<?> list)) {
       throw mismatch(json, shape.type, at);
     }
     int count = shape.positions.size();
     for (int i = 0; i < Math.min(count, list.size()); i++) {
       Member member = shape.positions.get(i);
-      values[member.index()] = bind(list.get(i), member.type(), at + "/" + i);
+      values[member.index()] = bind(list.get(i), member.type(), at.step(Integer.toString(i)));
       Member present = shape.presence.get(Integer.toString(i));
       if (present != null) {
         values[present.index()] = Boolean.TRUE;
@@ -313,7 +339,7 @@ public final class Binder {
       List<Object> rest = list.size() > count ? new ArrayList<>(list.subList(count, list.size())) : new ArrayList<>();
       values[shape.remaining.index()] = bind(rest, shape.remaining.type(), at);
     } else if (list.size() > count) {
-      throw new MisfitException(place(at) + " has more items than " + shape.type.getName());
+      throw new MisfitException(at.place() + " has more items than " + shape.type.getName());
     }
   }
 
@@ -422,10 +448,10 @@ public final class Binder {
       }
     }
 
-    Object read(Object value, String at) {
+    Object read(Object value, Spot at) {
       Object constant = constants.get(Json.normalize(value));
       if (constant == null && value != null) {
-        throw new MisfitException(place(at) + " isn't one of the values of " + type.getName());
+        throw new MisfitException(at.place() + " isn't one of the values of " + type.getName());
       }
       return constant;
     }
@@ -435,16 +461,8 @@ public final class Binder {
     }
   }
 
-  private static JsonException mismatch(Object json, Class<?> type, String at) {
+  private static JsonException mismatch(Object json, Class<?> type, Spot at) {
     return new MisfitException(
-        place(at) + " is " + Json.typeName(json) + ", which doesn't fit " + type.getSimpleName());
-  }
-
-  private static String place(String at) {
-    return at.isEmpty() ? "The value" : at;
-  }
-
-  private static String step(String at, Object name) {
-    return at + "/" + Dialect.escape((String) name);
+        at.place() + " is " + Json.typeName(json) + ", which doesn't fit " + type.getSimpleName());
   }
 }

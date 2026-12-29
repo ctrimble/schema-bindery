@@ -28,6 +28,7 @@ public final class SchemaStore {
   private final Draft defaultDraft;
   private final Map<String, Document> unindexed = new LinkedHashMap<>();
   private boolean unevaluated;
+  private boolean dynamic;
 
   /**
    * Creates an empty store.
@@ -307,6 +308,11 @@ public final class SchemaStore {
     return unevaluated;
   }
 
+  synchronized boolean usesDynamicReferences() {
+    prepare();
+    return dynamic;
+  }
+
   private Resource resource(String uri) {
     Resource found = resources.get(uri);
     return found != null ? found : loadMetaschema(uri);
@@ -415,6 +421,7 @@ public final class SchemaStore {
     locations.put(map, at);
     Dialect dialect = at.dialect();
     unevaluated |= map.containsKey("unevaluatedProperties") || map.containsKey("unevaluatedItems");
+    dynamic |= map.containsKey("$dynamicRef") || map.containsKey("$recursiveRef");
     boolean alone = dialect.refStandsAlone() && map.get("$ref") instanceof String;
     if (!alone) {
       if (dialect.from(Draft.DRAFT_2019_09)) {

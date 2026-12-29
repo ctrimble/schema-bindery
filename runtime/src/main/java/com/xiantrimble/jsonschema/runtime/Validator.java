@@ -49,6 +49,18 @@ public final class Validator {
     return check(schema, value, new Run(null));
   }
 
+  /**
+   * Says whether a part of a value matches a schema, given the schemas that apply around it, from
+   * the outside in. Dynamic references look through those.
+   */
+  boolean isValid(Location schema, Object value, List<Location> around) {
+    Run run = new Run(null);
+    for (Location outer : around) {
+      run.scope.add(outer.resource);
+    }
+    return check(schema, value, run);
+  }
+
   private boolean check(Location schema, Object value, Run run) {
     return node(schema).test(value, "", run, null);
   }

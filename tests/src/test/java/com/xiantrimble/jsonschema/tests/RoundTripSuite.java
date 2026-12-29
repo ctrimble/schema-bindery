@@ -142,6 +142,9 @@ abstract class RoundTripSuite {
             } catch (MisfitException e) {
               count[2]++;
               misfits.merge(c.file(), 1, Integer::sum);
+              if (strict) {
+                wrong.add(label + ": " + e.getMessage() + " " + Json.write(c.schema()));
+              }
             } catch (RuntimeException e) {
               wrong.add(label + " threw " + e);
             }
@@ -151,8 +154,46 @@ abstract class RoundTripSuite {
         (strict ? "Strict" : "Usual") + " types. Read and written: " + count[0] + ", refused as invalid: " + count[1]
             + ", valid but no fit for the class: " + count[2] + " " + misfits);
     assertEquals("", String.join("\n", wrong));
-    if (strict) {
-      assertEquals(Map.of(), misfits);
+  }
+
+  /**
+   * Tries every value in the suite against every schema. Whatever the checks accept must fit the
+   * Java types, and come out as it went in.
+   */
+  @Test
+  void acceptedValuesAlwaysFit() {
+    Map<String, Object> values = new TreeMap<>();
+    for (Suite.Case c : packages.keySet()) {
+      c.instances().forEach(i -> values.put(Json.normalize(i.data()), i.data()));
     }
+    Binder binder = Binder.create().checkOnRead(false).checkOnWrite(false);
+    List<String> wrong = java.util.Collections.synchronizedList(new ArrayList<>());
+    java.util.concurrent.atomic.AtomicInteger count = new java.util.concurrent.atomic.AtomicInteger();
+    packages.entrySet().parallelStream().forEach(
+        entry -> {
+          SchemaCatalog catalog = catalog(entry.getValue());
+          Class<?> type = root(entry.getValue());
+          for (Object value : values.values()) {
+            if (!catalog.validator().isValid(catalog.location(type), value)) {
+              continue;
+            }
+            count.incrementAndGet();
+            String label = entry.getKey() + " / " + Json.write(value);
+            try {
+              Object written = binder.write(binder.read(value, type));
+              if (!Json.equal(value, written)) {
+                wrong.add(label + " became " + Json.write(written));
+              }
+            } catch (MisfitException e) {
+              if (strict) {
+                wrong.add(label + ": " + e.getMessage());
+              }
+            } catch (RuntimeException e) {
+              wrong.add(label + " threw " + e);
+            }
+          }
+        });
+    System.out.println("Accepted and tried: " + count + " of " + values.size() + " values");
+    assertEquals("", String.join("\n", wrong.stream().sorted().limit(20).toList()));
   }
 }
