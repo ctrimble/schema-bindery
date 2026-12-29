@@ -1,4 +1,6 @@
-# JSON Schema bindings for Java
+# Schema Bindery
+
+JSON Schema binding for Java.
 
 Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson, check
 the schema's rules as they do, and can give the schemas back.
