@@ -13,6 +13,7 @@ import com.palantir.javapoet.TypeSpec;
 import com.xiantrimble.jsonschema.annotation.Catalog;
 import com.xiantrimble.jsonschema.annotation.Draft;
 import com.xiantrimble.jsonschema.annotation.EnumValue;
+import com.xiantrimble.jsonschema.annotation.ExplicitNulls;
 import com.xiantrimble.jsonschema.annotation.JsonSchema;
 import com.xiantrimble.jsonschema.annotation.MatchingProperties;
 import com.xiantrimble.jsonschema.annotation.OtherProperties;
@@ -28,6 +29,7 @@ import com.xiantrimble.jsonschema.generator.JavaType.Key;
 import com.xiantrimble.jsonschema.generator.JavaType.ListOf;
 import com.xiantrimble.jsonschema.generator.JavaType.MapOf;
 import com.xiantrimble.jsonschema.generator.JavaType.Scalar;
+import com.xiantrimble.jsonschema.runtime.Immutable;
 import com.xiantrimble.jsonschema.runtime.Json;
 import com.xiantrimble.jsonschema.runtime.SchemaStore;
 import com.xiantrimble.jsonschema.runtime.SchemaStore.Location;
@@ -57,6 +59,7 @@ final class SourceWriter {
   private final Names names;
   private final Metadata metadata;
   private final ClassName catalog;
+  private final boolean records;
 
   /** The unions that a type implements. */
   private final Map<Key, Set<Key>> interfaces = new HashMap<>();
@@ -80,6 +83,7 @@ final class SourceWriter {
     this.names = names;
     this.metadata = metadata;
     this.catalog = names.catalog();
+    this.records = options.style() == Style.RECORDS;
     plans.keySet().stream().filter(key -> !key.part()).forEach(key -> whole.put(key.schema(), key));
   }
 
@@ -102,6 +106,21 @@ final class SourceWriter {
     files.add(file(catalog.packageName(), catalogType()));
     files.sort(Comparator.comparing(GeneratedFile::path));
     return files;
+  }
+
+  /** The names of the types nested in a type, or inherited by it or by one of those. */
+  private void visibleNames(Key key, Set<String> out, Set<Key> seen) {
+    if (!seen.add(key)) {
+      return;
+    }
+    for (Key inner : nested.getOrDefault(key, List.of())) {
+      out.add(names.of(inner).simpleName());
+      visibleNames(inner, out, seen);
+    }
+    if (plans.get(key) instanceof Shapes.ObjectPlan plan && plan.base() != null) {
+      visibleNames(plan.base().key(), out, seen);
+    }
+    interfaces.getOrDefault(key, Set.of()).forEach(union -> visibleNames(union, out, seen));
   }
 
   private static GeneratedFile file(String packageName, TypeSpec type) {
@@ -173,7 +192,7 @@ final class SourceWriter {
     }
     if (plans.get(type) instanceof Shapes.ObjectPlan plan
         && plan.base() != null
-        && dependsOn(plan.base().key(), on, seen)) {
+        && dependsOn(records ? sharedKey(plan.base().key()) : plan.base().key(), on, seen)) {
       return true;
     }
     return interfaces.getOrDefault(type, Set.of()).stream()
@@ -304,11 +323,12 @@ final class SourceWriter {
   private TypeSpec type(Key key, boolean top) {
     TypeSpec.Builder out =
         switch (key.form()) {
-          case OBJECT -> object(key);
-          case TUPLE -> tuple(key);
+          case OBJECT -> isRecord(key) ? recordObject(key) : object(key);
+          case TUPLE -> isRecord(key) ? recordTuple(key) : tuple(key);
           case ENUM -> enumeration(key);
           case UNION -> union(key);
-          case WRAPPER -> wrapper(key);
+          case WRAPPER -> isRecord(key) ? recordWrapper(key) : wrapper(key);
+          case SHARED -> shared(key);
         };
     out.addModifiers(Modifier.PUBLIC);
     Set<Key> unions = interfaces.getOrDefault(key, Set.of());
@@ -316,10 +336,15 @@ final class SourceWriter {
         .map(names::of)
         .sorted(Comparator.comparing(ClassName::toString))
         .forEach(out::addSuperinterface);
-    if (!top) {
+    if (top) {
+      // Inside the file these names mean the nested types, so nothing else may go by them.
+      Set<String> visible = new java.util.TreeSet<>();
+      visibleNames(key, visible, new HashSet<>());
+      out.alwaysQualify(visible.toArray(String[]::new));
+    } else {
       out.addModifiers(Modifier.STATIC);
     }
-    if (!unions.isEmpty() && key.form() != Form.ENUM) {
+    if (!unions.isEmpty() && key.form() != Form.ENUM && !isRecord(key)) {
       out.addModifiers(Modifier.NON_SEALED);
     }
     nested.getOrDefault(key, List.of()).forEach(inner -> out.addType(type(inner, false)));
@@ -414,7 +439,7 @@ final class SourceWriter {
             Shapes.Member::name);
     List<Named> out = new ArrayList<>();
     for (Shapes.Member member : members) {
-      String name = settled.get(member);
+      String name = records ? Names.componentName(settled.get(member)) : settled.get(member);
       if (reserved.contains(name.toLowerCase(Locale.ROOT))) {
         name += "_" + Names.hash(member.name());
       }
@@ -423,24 +448,47 @@ final class SourceWriter {
     return out;
   }
 
-  private Set<String> inheritedNames(Shapes.ObjectPlan plan) {
-    Set<String> out = new HashSet<>();
+  /**
+   * The members that a class declares, with their names. What it shares with its base has the same
+   * name in both.
+   */
+  private List<Named> named(Shapes.ObjectPlan plan) {
+    Map<String, String> above = new HashMap<>();
+    Set<String> reserved = new HashSet<>();
     if (plan.base() != null) {
       Shapes.ObjectPlan base = (Shapes.ObjectPlan) plans.get(plan.base().key());
-      Set<String> above = inheritedNames(base);
-      out.addAll(above);
-      named(base.members(), above, false)
-          .forEach(member -> out.add(member.name().toLowerCase(Locale.ROOT)));
-      mapNames(base, out).forEach((field, name) -> out.add(name.toLowerCase(Locale.ROOT)));
+      allNames(base, above, reserved);
     }
-    return out;
+    List<Shapes.Member> own =
+        plan.members().stream().filter(member -> !above.containsKey(member.name())).toList();
+    Map<String, String> settled = new HashMap<>(above);
+    named(own, reserved, false).forEach(n -> settled.put(n.member().name(), n.name()));
+    return plan.members().stream()
+        .map(member -> new Named(settled.get(member.name()), member))
+        .toList();
+  }
+
+  private void allNames(
+      Shapes.ObjectPlan plan, Map<String, String> byProperty, Set<String> reserved) {
+    if (plan.base() != null) {
+      allNames((Shapes.ObjectPlan) plans.get(plan.base().key()), byProperty, reserved);
+    }
+    for (Named named : named(plan)) {
+      byProperty.put(named.member().name(), named.name());
+      reserved.add(named.name().toLowerCase(Locale.ROOT));
+    }
+    if (!records) {
+      mapNames(plan).values().forEach(name -> reserved.add(name.toLowerCase(Locale.ROOT)));
+    }
   }
 
   /** Names for the maps, chosen after the properties have theirs. The last map has no pattern. */
-  private Map<String, String> mapNames(Shapes.ObjectPlan plan, Set<String> inherited) {
-    Set<String> taken = new HashSet<>(inherited);
-    named(plan.members(), inherited, false)
-        .forEach(member -> taken.add(member.name().toLowerCase(Locale.ROOT)));
+  private Map<String, String> mapNames(Shapes.ObjectPlan plan) {
+    Set<String> taken = new HashSet<>();
+    if (plan.base() != null) {
+      allNames((Shapes.ObjectPlan) plans.get(plan.base().key()), new HashMap<>(), taken);
+    }
+    named(plan).forEach(member -> taken.add(member.name().toLowerCase(Locale.ROOT)));
     Map<String, String> out = new LinkedHashMap<>();
     for (Shapes.Matching matching : plan.matching()) {
       String word = matching.pattern().replaceAll("\\\\.|\\[[^]]*]|\\([^)]*\\)", " ");
@@ -467,34 +515,18 @@ final class SourceWriter {
     ClassName self = names.of(key);
     TypeSpec.Builder out = start(key, TypeSpec.classBuilder(self));
     jacksonClass(out);
-    if (plan.base() != null) {
+    boolean derived = plan.base() != null && !records;
+    if (derived) {
       out.superclass(names.of(plan.base().key()));
     }
-    Set<String> inherited = inheritedNames(plan);
-    List<Named> members = named(plan.members(), inherited, false);
+    List<Named> members = named(plan);
     List<String> fields = new ArrayList<>();
     List<MethodSpec> methods = new ArrayList<>();
     for (Named named : members) {
       Shapes.Member member = named.member();
-      AnnotationSpec.Builder property =
-          AnnotationSpec.builder(Property.class)
-              .addMember("value", "$L", Metadata.literal(member.name()));
-      if (!member.from().isEmpty()) {
-        property.addMember("from", "$L", Metadata.literal(member.from()));
-      }
-      if (member.nullable()) {
-        property.addMember("nullable", "true");
-      }
       FieldSpec.Builder field =
-          FieldSpec.builder(typeName(member.type()), named.name(), Modifier.PRIVATE)
-              .addAnnotation(property.build());
-      if (options.jackson()) {
-        field.addAnnotation(
-            AnnotationSpec.builder(ClassName.get(JACKSON, "JsonProperty"))
-                .addMember("value", "$L", Metadata.literal(member.name()))
-                .build());
-      }
-      keywords(member).forEach(field::addAnnotation);
+          FieldSpec.builder(typeName(member.type()), named.name(), Modifier.PRIVATE);
+      propertyAnnotations(member).forEach(field::addAnnotation);
       CodeBlock preset = member.required() ? preset(member) : null;
       if (preset != null) {
         field.initializer(preset);
@@ -504,7 +536,7 @@ final class SourceWriter {
       addPresence(out, named, member.name(), member.nullable() && !member.required(), fields);
       accessors(named, member.nullable() && !member.required(), methods);
     }
-    Map<String, String> maps = mapNames(plan, inherited);
+    Map<String, String> maps = mapNames(plan);
     for (Shapes.Matching matching : plan.matching()) {
       addMap(
           out,
@@ -532,9 +564,44 @@ final class SourceWriter {
     }
     methods.forEach(out::addMethod);
     if (!plan.matching().isEmpty()) {
+      emptyConstructor(out);
       needsModule(out, self);
     }
-    common(out, self, fields, plan.base() != null);
+    common(out, self, fields, derived);
+    return out;
+  }
+
+  private List<AnnotationSpec> propertyAnnotations(Shapes.Member member) {
+    List<AnnotationSpec> out = new ArrayList<>();
+    AnnotationSpec.Builder property =
+        AnnotationSpec.builder(Property.class)
+            .addMember("value", "$L", Metadata.literal(member.name()));
+    if (!member.from().isEmpty()) {
+      property.addMember("from", "$L", Metadata.literal(member.from()));
+    }
+    if (member.nullable()) {
+      property.addMember("nullable", "true");
+    }
+    out.add(property.build());
+    if (options.jackson()) {
+      out.add(
+          AnnotationSpec.builder(ClassName.get(JACKSON, "JsonProperty"))
+              .addMember("value", "$L", Metadata.literal(member.name()))
+              .build());
+    }
+    out.addAll(keywords(member));
+    return out;
+  }
+
+  private List<AnnotationSpec> positionAnnotations(Shapes.Member member) {
+    List<AnnotationSpec> out = new ArrayList<>();
+    AnnotationSpec.Builder position =
+        AnnotationSpec.builder(Position.class).addMember("value", "$L", member.name());
+    if (member.nullable()) {
+      position.addMember("nullable", "true");
+    }
+    out.add(position.build());
+    out.addAll(keywords(member));
     return out;
   }
 
@@ -681,15 +748,9 @@ final class SourceWriter {
     List<Named> members = named(plan.positions(), Set.of("remainingitems"), true);
     for (Named named : members) {
       Shapes.Member member = named.member();
-      AnnotationSpec.Builder position =
-          AnnotationSpec.builder(Position.class).addMember("value", "$L", member.name());
-      if (member.nullable()) {
-        position.addMember("nullable", "true");
-      }
       FieldSpec.Builder field =
-          FieldSpec.builder(typeName(member.type()), named.name(), Modifier.PRIVATE)
-              .addAnnotation(position.build());
-      keywords(member).forEach(field::addAnnotation);
+          FieldSpec.builder(typeName(member.type()), named.name(), Modifier.PRIVATE);
+      positionAnnotations(member).forEach(field::addAnnotation);
       out.addField(field.build());
       fields.add(named.name());
       addPresence(out, named, member.name(), member.nullable(), fields);
@@ -713,6 +774,7 @@ final class SourceWriter {
       methods.add(setter("remainingItems", type, false));
     }
     methods.forEach(out::addMethod);
+    emptyConstructor(out);
     needsModule(out, self);
     common(out, self, fields, false);
     return out;
@@ -738,16 +800,338 @@ final class SourceWriter {
             .returns(type)
             .addStatement("return value");
     if (options.jackson()) {
-      constructor.addAnnotation(
-          AnnotationSpec.builder(ClassName.get(JACKSON, "JsonCreator"))
-              .addMember("mode", "$T.DELEGATING", ClassName.get(JACKSON, "JsonCreator", "Mode"))
-              .build());
+      constructor.addAnnotation(delegating());
       getter.addAnnotation(ClassName.get(JACKSON, "JsonValue"));
     }
     out.addMethod(constructor.build());
     out.addMethod(getter.build());
     out.addMethod(setter("value", type, false));
     common(out, self, List.of("value"), false);
+    return out;
+  }
+
+  // Records
+
+  /** The most components a record can have, with some room for the ones added here. */
+  private static final int MAX_COMPONENTS = 240;
+
+  /** One component of a record. */
+  private record Component(
+      String name,
+      TypeName type,
+      List<AnnotationSpec> annotations,
+      String copy,
+      CodeBlock start,
+      String trackedAs,
+      Location schema) {}
+
+  private boolean isRecord(Key key) {
+    if (!records) {
+      return false;
+    }
+    return switch (key.form()) {
+      case OBJECT -> ((Shapes.ObjectPlan) plans.get(key)).members().size() <= MAX_COMPONENTS;
+      case TUPLE -> ((Shapes.TuplePlan) plans.get(key)).positions().size() <= MAX_COMPONENTS;
+      case WRAPPER -> true;
+      default -> false;
+    };
+  }
+
+  private static Key sharedKey(Key base) {
+    return new Key(base.schema(), Form.SHARED, true);
+  }
+
+  /** How a component's value is copied, so that nobody can change it from outside. */
+  private static String copy(JavaType type) {
+    return type instanceof ListOf ? "list" : type instanceof MapOf ? "map" : null;
+  }
+
+  private TypeSpec.Builder recordObject(Key key) {
+    Shapes.ObjectPlan plan = (Shapes.ObjectPlan) plans.get(key);
+    ClassName self = names.of(key);
+    TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(self));
+    if (options.jackson()) {
+      out.addAnnotation(nonNull());
+    }
+    if (plans.containsKey(sharedKey(key))) {
+      out.addSuperinterface(names.of(sharedKey(key)));
+    } else if (plan.base() != null) {
+      out.addSuperinterface(names.of(sharedKey(plan.base().key())));
+    }
+    List<Component> components = new ArrayList<>();
+    for (Named named : named(plan)) {
+      Shapes.Member member = named.member();
+      components.add(
+          new Component(
+              named.name(),
+              typeName(member.type()),
+              propertyAnnotations(member),
+              copy(member.type()),
+              member.required() ? preset(member) : null,
+              member.nullable() && !member.required() ? member.name() : null,
+              member.schema()));
+    }
+    Map<String, String> maps = mapNames(plan);
+    for (Shapes.Matching matching : plan.matching()) {
+      components.add(
+          mapComponent(
+              maps.get(matching.pattern()),
+              matching.value(),
+              AnnotationSpec.builder(MatchingProperties.class)
+                  .addMember("value", "$L", Metadata.literal(matching.pattern()))
+                  .build(),
+              false));
+    }
+    if (maps.containsKey(null)) {
+      components.add(
+          mapComponent(
+              maps.get(null),
+              plan.others(),
+              AnnotationSpec.builder(OtherProperties.class).build(),
+              options.jackson() && plan.matching().isEmpty()));
+    }
+    recordBody(out, key, components, !plan.matching().isEmpty());
+    return out;
+  }
+
+  private Component mapComponent(
+      String name, JavaType value, AnnotationSpec annotation, boolean jacksonAny) {
+    List<AnnotationSpec> annotations = new ArrayList<>();
+    annotations.add(annotation);
+    if (jacksonAny) {
+      annotations.add(AnnotationSpec.builder(ClassName.get(JACKSON, "JsonAnySetter")).build());
+      annotations.add(AnnotationSpec.builder(ClassName.get(JACKSON, "JsonAnyGetter")).build());
+    }
+    return new Component(
+        name,
+        typeName(new MapOf(value instanceof JavaType.Never ? JavaType.ANY : value)),
+        annotations,
+        "mapOrEmpty",
+        null,
+        null,
+        null);
+  }
+
+  private TypeSpec.Builder recordTuple(Key key) {
+    Shapes.TuplePlan plan = (Shapes.TuplePlan) plans.get(key);
+    TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(names.of(key)));
+    List<Component> components = new ArrayList<>();
+    for (Named named : named(plan.positions(), Set.of("remainingitems"), true)) {
+      Shapes.Member member = named.member();
+      components.add(
+          new Component(
+              named.name(),
+              typeName(member.type()),
+              positionAnnotations(member),
+              copy(member.type()),
+              null,
+              member.nullable() ? member.name() : null,
+              member.schema()));
+    }
+    if (!(plan.rest() instanceof JavaType.Never)) {
+      components.add(
+          new Component(
+              "remainingItems",
+              typeName(new ListOf(plan.rest())),
+              List.of(AnnotationSpec.builder(RemainingItems.class).build()),
+              "listOrEmpty",
+              null,
+              null,
+              null));
+    }
+    recordBody(out, key, components, true);
+    return out;
+  }
+
+  private TypeSpec.Builder recordWrapper(Key key) {
+    JavaType content = (JavaType) plans.get(key);
+    TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(names.of(key)));
+    ParameterSpec.Builder value =
+        ParameterSpec.builder(
+                typeName(content instanceof JavaType.Never ? JavaType.ANY : content), "value")
+            .addAnnotation(Value.class);
+    if (options.jackson()) {
+      value.addAnnotation(ClassName.get(JACKSON, "JsonValue"));
+    }
+    out.recordConstructor(MethodSpec.constructorBuilder().addParameter(value.build()).build());
+    MethodSpec.Builder compact = MethodSpec.compactConstructorBuilder().addModifiers(Modifier.PUBLIC);
+    if (options.jackson()) {
+      compact.addAnnotation(delegating());
+    }
+    if (copy(content) != null) {
+      compact.addStatement("value = $T.$L(value)", Immutable.class, copy(content));
+    }
+    out.addMethod(compact.build());
+    return out;
+  }
+
+  private static AnnotationSpec delegating() {
+    return AnnotationSpec.builder(ClassName.get(JACKSON, "JsonCreator"))
+        .addMember("mode", "$T.DELEGATING", ClassName.get(JACKSON, "JsonCreator", "Mode"))
+        .build();
+  }
+
+  private static AnnotationSpec nonNull() {
+    return AnnotationSpec.builder(ClassName.get(JACKSON, "JsonInclude"))
+        .addMember("value", "$T.NON_NULL", ClassName.get(JACKSON, "JsonInclude", "Include"))
+        .build();
+  }
+
+  /** The components, the constructor that copies, and the builder. */
+  private void recordBody(
+      TypeSpec.Builder out, Key key, List<Component> members, boolean needsModule) {
+    ClassName self = names.of(key);
+    List<Component> components = new ArrayList<>(members);
+    List<Component> tracked = members.stream().filter(c -> c.trackedAs() != null).toList();
+    Set<String> taken = new HashSet<>();
+    members.forEach(c -> taken.add(c.name().toLowerCase(Locale.ROOT)));
+    String nulls =
+        taken.contains("explicitnulls") ? "explicitNulls_" + Names.hash("") : "explicitNulls";
+    if (!tracked.isEmpty()) {
+      List<AnnotationSpec> annotations = new ArrayList<>();
+      annotations.add(
+          AnnotationSpec.builder(ExplicitNulls.class)
+              .addMember(
+                  "value",
+                  Metadata.strings(tracked.stream().map(Component::trackedAs).sorted().toList()))
+              .build());
+      if (options.jackson()) {
+        annotations.add(AnnotationSpec.builder(ClassName.get(JACKSON, "JsonIgnore")).build());
+      }
+      components.add(
+          new Component(
+              nulls,
+              ParameterizedTypeName.get(Set.class, String.class),
+              annotations,
+              "names",
+              null,
+              null,
+              null));
+    }
+    MethodSpec.Builder header = MethodSpec.constructorBuilder();
+    MethodSpec.Builder compact = MethodSpec.compactConstructorBuilder().addModifiers(Modifier.PUBLIC);
+    boolean copies = false;
+    for (Component component : components) {
+      header.addParameter(
+          ParameterSpec.builder(component.type(), component.name())
+              .addAnnotations(component.annotations())
+              .build());
+      if (component.copy() != null) {
+        copies = true;
+        compact.addStatement(
+            "$N = $T.$L($N)", component.name(), Immutable.class, component.copy(), component.name());
+      }
+    }
+    out.recordConstructor(header.build());
+    if (copies) {
+      out.addMethod(compact.build());
+    }
+    if (needsModule) {
+      needsModule(out, self);
+    }
+
+    String builderName = "Builder";
+    Set<String> types = new HashSet<>();
+    self.simpleNames().forEach(name -> types.add(name.toLowerCase(Locale.ROOT)));
+    nested.getOrDefault(key, List.of())
+        .forEach(k -> types.add(names.of(k).simpleName().toLowerCase(Locale.ROOT)));
+    if (types.contains("builder")) {
+      builderName = self.simpleName() + "Builder_";
+    }
+    ClassName builder = self.nestedClass(builderName);
+    out.addMethod(
+        MethodSpec.methodBuilder("builder")
+            .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+            .returns(builder)
+            .addStatement("return new $T()", builder)
+            .build());
+    MethodSpec.Builder toBuilder =
+        MethodSpec.methodBuilder("toBuilder")
+            .addModifiers(Modifier.PUBLIC)
+            .addJavadoc("A builder that starts with these values.\n")
+            .returns(builder)
+            .addStatement("$T out = new $T()", builder, builder);
+    TypeSpec.Builder type =
+        TypeSpec.classBuilder(builder).addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL);
+    for (Component component : components) {
+      boolean isNulls = component.name().equals(nulls);
+      FieldSpec.Builder field =
+          FieldSpec.builder(component.type(), component.name(), Modifier.PRIVATE);
+      if (isNulls) {
+        field.initializer("new $T<>()", java.util.TreeSet.class);
+        toBuilder.addStatement("out.$N.addAll(this.$N)", nulls, nulls);
+      } else {
+        toBuilder.addStatement("out.$N = this.$N", component.name(), component.name());
+      }
+      if (component.start() != null) {
+        field.initializer(component.start());
+      }
+      type.addField(field.build());
+    }
+    for (Component component : members) {
+      MethodSpec.Builder with =
+          MethodSpec.methodBuilder(component.name())
+              .addModifiers(Modifier.PUBLIC)
+              .returns(builder)
+              .addParameter(component.type(), component.name())
+              .addStatement("this.$N = $N", component.name(), component.name());
+      if (component.trackedAs() != null) {
+        with.addJavadoc("Passing {@code null} writes a {@code null}. Leave out the call to have none.\n");
+        with.beginControlFlow("if ($N == null)", component.name())
+            .addStatement("this.$N.add($L)", nulls, Metadata.literal(component.trackedAs()))
+            .nextControlFlow("else")
+            .addStatement("this.$N.remove($L)", nulls, Metadata.literal(component.trackedAs()))
+            .endControlFlow();
+      }
+      type.addMethod(with.addStatement("return this").build());
+    }
+    type.addMethod(
+        MethodSpec.methodBuilder("build")
+            .addModifiers(Modifier.PUBLIC)
+            .returns(self)
+            .addStatement(
+                "return new $T($L)",
+                self,
+                components.stream()
+                    .map(c -> CodeBlock.of("$N", c.name()))
+                    .collect(CodeBlock.joining(", ")))
+            .build());
+    out.addMethod(toBuilder.addStatement("return out").build());
+    out.addType(type.build());
+    CodeBlock.Builder notes = CodeBlock.builder();
+    for (Component component : components) {
+      documentation(component.schema())
+          .ifPresent(text -> notes.add("@param $L $L", component.name(), text));
+    }
+    if (!notes.isEmpty()) {
+      out.addJavadoc("\n").addJavadoc(notes.build());
+    }
+  }
+
+  /** The properties of one type that others build on with {@code allOf}. */
+  private TypeSpec.Builder shared(Key key) {
+    Shapes.ObjectPlan plan = (Shapes.ObjectPlan) plans.get(key);
+    ClassName type = names.of(new Key(key.schema(), Form.OBJECT, false));
+    TypeSpec.Builder out =
+        TypeSpec.interfaceBuilder(names.of(key))
+            .addJavadoc("What {@link $T} shares with the types that build on it.\n", type);
+    Set<String> above = new HashSet<>();
+    if (plan.base() != null) {
+      out.addSuperinterface(names.of(sharedKey(plan.base().key())));
+      ((Shapes.ObjectPlan) plans.get(plan.base().key()))
+          .members()
+          .forEach(member -> above.add(member.name()));
+    }
+    for (Named named : named(plan)) {
+      if (!above.contains(named.member().name())) {
+        MethodSpec.Builder accessor =
+            MethodSpec.methodBuilder(named.name())
+                .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+                .returns(typeName(named.member().type()));
+        documentation(named.member().schema()).ifPresent(accessor::addJavadoc);
+        out.addMethod(accessor.build());
+      }
+    }
     return out;
   }
 
@@ -763,10 +1147,11 @@ final class SourceWriter {
             .addMember("isGetterVisibility", "$T.NONE", visibility)
             .addMember("setterVisibility", "$T.NONE", visibility)
             .build());
-    out.addAnnotation(
-        AnnotationSpec.builder(ClassName.get(JACKSON, "JsonInclude"))
-            .addMember("value", "$T.NON_NULL", ClassName.get(JACKSON, "JsonInclude", "Include"))
-            .build());
+    out.addAnnotation(nonNull());
+  }
+
+  private static void emptyConstructor(TypeSpec.Builder out) {
+    out.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC).build());
   }
 
   /** Makes plain Jackson fail on a class it would get wrong. */
@@ -774,7 +1159,6 @@ final class SourceWriter {
     if (!options.jackson()) {
       return;
     }
-    out.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PUBLIC).build());
     String message = self.simpleName() + " needs the SchemaModule registered with Jackson";
     out.addMethod(
         MethodSpec.methodBuilder("jacksonNeedsSchemaModule")
@@ -786,11 +1170,7 @@ final class SourceWriter {
     out.addMethod(
         MethodSpec.methodBuilder("jacksonNeedsSchemaModule")
             .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-            .addAnnotation(
-                AnnotationSpec.builder(ClassName.get(JACKSON, "JsonCreator"))
-                    .addMember(
-                        "mode", "$T.DELEGATING", ClassName.get(JACKSON, "JsonCreator", "Mode"))
-                    .build())
+            .addAnnotation(delegating())
             .addParameter(Object.class, "json")
             .returns(self)
             .addStatement("throw new $T($S)", IllegalStateException.class, message)
@@ -803,7 +1183,7 @@ final class SourceWriter {
         fields.isEmpty()
             ? CodeBlock.of("true")
             : fields.stream()
-                .map(field -> CodeBlock.of("$T.equals($N, that.$N)", Objects.class, field, field))
+                .map(field -> CodeBlock.of("$T.equals(this.$N, that.$N)", Objects.class, field, field))
                 .collect(CodeBlock.joining("\n&& "));
     MethodSpec.Builder equals =
         MethodSpec.methodBuilder("equals")

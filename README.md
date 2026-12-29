@@ -16,7 +16,8 @@ mvn -q -pl generator exec:java -Dexec.args="--package com.example.shop --output 
 ```
 
 `--draft 7` sets the version of documents that don't name one with `$schema`. `--strict-types` picks
-only types that fit every value a schema allows. `--no-jackson` leaves Jackson's annotations out.
+only types that fit every value a schema allows. `--style records` gives records with builders instead
+of mutable classes. `--no-jackson` leaves Jackson's annotations out.
 
 ## Use
 

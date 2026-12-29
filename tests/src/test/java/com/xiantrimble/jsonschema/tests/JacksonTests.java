@@ -9,16 +9,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiantrimble.jsonschema.generator.Generator;
 import com.xiantrimble.jsonschema.generator.Options;
+import com.xiantrimble.jsonschema.generator.Style;
 import com.xiantrimble.jsonschema.runtime.Json;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The same generated classes with Jackson 2, with Jackson 3, and with plain Jackson. */
-class JacksonTest {
-  private static final String ORDER =
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+abstract class JacksonTests {
+  static final String ORDER =
       """
       {"id":"ABC-1","status":"inProgress",
        "customer":{"name":"Ada","friends":[{"name":"Grace"}],"since":1815},
@@ -26,10 +28,16 @@ class JacksonTest {
        "payment":{"kind":"card","last4":"1234","amount":1e2},
        "note":null,"position":[52.5,13.40,"home"],"x-gift":"yes","extra":{"a":[1,null]}}""";
 
-  private static Compiled classes;
+  private final Compiled classes;
+
+  JacksonTests(Style style) {
+    Generator generator = new Generator(Options.of("shop").withStyle(style));
+    Samples.shop().forEach(generator::add);
+    classes = Compiled.compile(generator.generate());
+  }
 
   /** One way to read and write. */
-  private interface Mapper {
+  interface Mapper {
     Object read(String json, Class<?> type) throws Exception;
 
     String write(Object value) throws Exception;
@@ -69,14 +77,7 @@ class JacksonTest {
     };
   }
 
-  @BeforeAll
-  static void compile() {
-    Generator generator = new Generator(Options.of("shop"));
-    Samples.shop().forEach(generator::add);
-    classes = Compiled.compile(generator.generate());
-  }
-
-  private static Object call(Object target, String method, Object... arguments) throws Exception {
+  static Object call(Object target, String method, Object... arguments) throws Exception {
     for (var candidate : target.getClass().getMethods()) {
       if (candidate.getName().equals(method)
           && candidate.getParameterCount() == arguments.length) {
@@ -86,30 +87,37 @@ class JacksonTest {
     throw new AssertionError("No method " + method);
   }
 
+  /** Reads a property from either style of class. */
+  static Object get(Object target, String name) throws Exception {
+    return call(
+        target,
+        target instanceof Record
+            ? name
+            : "get" + name.substring(0, 1).toUpperCase() + name.substring(1));
+  }
+
+  abstract Object emptyOrder() throws Exception;
+
+  Class<?> type(String name) {
+    return classes.type(name);
+  }
+
+  static Map<String, Mapper> mappers() {
+    return MAPPERS;
+  }
+
   @Test
   void anOrderSurvives() throws Exception {
     for (Mapper mapper : MAPPERS.values()) {
       Object order = mapper.read(ORDER, classes.type("shop.Order"));
-      assertEquals("ABC-1", call(order, "getId"));
-      assertEquals("IN_PROGRESS", call(order, "getStatus").toString());
-      assertEquals("shop.common.Customer", call(order, "getCustomer").getClass().getName());
-      assertEquals("shop.Order$Card", call(order, "getPayment").getClass().getName());
-      assertEquals("home", call(call(order, "getPosition"), "getItem3"));
-      assertEquals(Map.of("x-gift", "yes"), call(order, "getXProperties"));
+      assertEquals("ABC-1", get(order, "id"));
+      assertEquals("IN_PROGRESS", get(order, "status").toString());
+      assertEquals("shop.common.Customer", get(order, "customer").getClass().getName());
+      assertEquals("shop.Order$Card", get(order, "payment").getClass().getName());
+      assertEquals("home", get(get(order, "position"), "item3"));
+      assertEquals(Map.of("x-gift", "yes"), get(order, "xProperties"));
       assertTrue(Json.equal(Json.parse(ORDER), Json.parse(mapper.write(order))));
       assertEquals(order, mapper.read(mapper.write(order), classes.type("shop.Order")));
-    }
-  }
-
-  @Test
-  void aNullIsNotTheSameAsNothing() throws Exception {
-    for (Mapper mapper : MAPPERS.values()) {
-      Object order = mapper.read(ORDER, classes.type("shop.Order"));
-      assertNull(call(order, "getNote"));
-      assertTrue((Boolean) call(order, "hasNote"));
-      call(order, "unsetNote");
-      assertFalse((Boolean) call(order, "hasNote"));
-      assertFalse(mapper.write(order).contains("note"));
     }
   }
 
@@ -129,11 +137,7 @@ class JacksonTest {
                       ORDER.replace("inProgress", "shipped"), classes.type("shop.Order")));
       assertTrue(condition.getMessage().contains("has no \"trackingCode\""));
       Exception writing =
-          assertThrows(
-              Exception.class,
-              () ->
-                  mapper.write(
-                      classes.type("shop.Order").getDeclaredConstructor().newInstance()));
+          assertThrows(Exception.class, () -> mapper.write(emptyOrder()));
       assertTrue(writing.getMessage().contains("has no \"id\""));
     }
   }
@@ -152,12 +156,6 @@ class JacksonTest {
       Map<?, ?> written = (Map<?, ?>) Json.parse(mapper.write(envelope));
       assertTrue(Json.equal(List.of(Json.parse(ORDER)), written.get("orders")));
     }
-  }
-
-  @Test
-  void aNewObjectStartsWithItsFixedValues() throws Exception {
-    Object card = classes.type("shop.Order$Card").getDeclaredConstructor().newInstance();
-    assertEquals("card", call(card, "getKind"));
   }
 
   @Test

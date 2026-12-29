@@ -1,12 +1,14 @@
 package com.xiantrimble.jsonschema.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.xiantrimble.jsonschema.generator.GeneratedFile;
 import com.xiantrimble.jsonschema.generator.Generator;
 import com.xiantrimble.jsonschema.generator.Options;
+import com.xiantrimble.jsonschema.generator.Style;
 import com.xiantrimble.jsonschema.runtime.Binder;
 import com.xiantrimble.jsonschema.runtime.Json;
 import com.xiantrimble.jsonschema.runtime.JsonException;
@@ -16,13 +18,17 @@ import org.junit.jupiter.api.Test;
 
 /** Single cases, many of them found in public schemas. */
 class GeneratorTest {
+  private static List<GeneratedFile> generate(String schema, Style style) {
+    return new Generator(Options.of("p").withStyle(style)).add("thing.json", schema).generate();
+  }
+
   private static List<GeneratedFile> generate(String schema) {
-    return new Generator(Options.of("p")).add("thing.json", schema).generate();
+    return generate(schema, Style.MUTABLE);
   }
 
   /** Generates, compiles, checks that the schema comes back, and returns the document's class. */
-  private static Class<?> roundTrip(String schema) {
-    Compiled classes = Compiled.compile(generate(schema));
+  private static Class<?> roundTrip(String schema, Style style) {
+    Compiled classes = Compiled.compile(generate(schema, style));
     assertEquals(
         Json.normalize(Json.parse(schema)),
         Json.normalize(
@@ -32,8 +38,10 @@ class GeneratorTest {
 
   private static void survives(String schema, String value) {
     Binder binder = Binder.create();
-    Object written = binder.write(binder.read(Json.parse(value), roundTrip(schema)));
-    assertEquals(Json.normalize(Json.parse(value)), Json.normalize(written));
+    for (Style style : Style.values()) {
+      Object written = binder.write(binder.read(Json.parse(value), roundTrip(schema, style)));
+      assertEquals(Json.normalize(Json.parse(value)), Json.normalize(written));
+    }
   }
 
   private static String source(String schema) {
@@ -101,11 +109,14 @@ class GeneratorTest {
 
   @Test
   void keywordsWithOddValuesAreKept() {
-    roundTrip(
+    String schema =
         """
         {"type":["string"],"minLength":2.0,"maxLength":99999999999999999999,"required":[],
          "title":7,"readOnly":"yes","items":[],"examples":"none","deprecated":false,
-         "enum":["ab"],"x":{"properties":{"$ref":1}},"properties":{},"$comment":""}""");
+         "enum":["ab"],"x":{"properties":{"$ref":1}},"properties":{},"$comment":""}""";
+    for (Style style : Style.values()) {
+      roundTrip(schema, style);
+    }
   }
 
   @Test
@@ -155,5 +166,46 @@ class GeneratorTest {
                     {"not":{"$ref":"#/$defs/none"},"if":{"$ref":"gone.json"},"then":true}"""));
     assertTrue(e.getMessage().contains("#/$defs/none") || e.getMessage().contains("/$defs/none"));
     assertTrue(e.getMessage().contains("gone.json"));
+  }
+
+  @Test
+  void definitionsNamedLikeOurAnnotations() {
+    survives(
+        """
+        {"type":"object","properties":{"a":{"$ref":"#/$defs/property"},"b":{"$ref":"#/$defs/list"},
+           "c":{"type":"array","items":{"$ref":"#/$defs/type"}},"hashCode":{"type":"string"},
+           "builder":{"type":"object","properties":{"build":{"type":["string","null"]}}}},
+         "$defs":{
+           "property":{"type":"object","properties":{"x":{"type":"string"}}},
+           "list":{"type":"object","properties":{"y":{"type":"array","items":{}}}},
+           "type":{"enum":["map","set"]},"map":{"type":"object","properties":{"z":{}}},
+           "override":{"type":"object","properties":{"z":{}}}}}""",
+        "{\"a\":{\"x\":\"1\"},\"b\":{\"y\":[1]},\"c\":[\"map\"],\"hashCode\":\"h\",\"builder\":{\"build\":null}}");
+  }
+
+  @Test
+  void aRecordWithTooManyMembersBecomesAClass() {
+    StringBuilder schema = new StringBuilder("{\"type\":\"object\",\"properties\":{\"p0\":{}");
+    for (int i = 1; i < 300; i++) {
+      schema.append(",\"p").append(i).append("\":{\"type\":\"string\"}");
+    }
+    survives(schema.append("}}").toString(), "{\"p299\":\"x\",\"p0\":null}");
+  }
+
+  @Test
+  void propertiesNamedLikeOurVariables() {
+    String schema =
+        """
+        {"type":"object","properties":{"out":{"type":"string"},"other":{"type":"string"},
+         "that":{"type":"string"},"json":{"type":"string"},"value":{"type":"string"}}}""";
+    survives(schema, "{\"out\":\"1\",\"other\":\"2\",\"that\":\"3\",\"json\":\"4\",\"value\":\"5\"}");
+    Class<?> type = roundTrip(schema, Style.MUTABLE);
+    Binder binder = Binder.create();
+    assertEquals(
+        binder.read(Json.parse("{\"other\":\"2\"}"), type),
+        binder.read(Json.parse("{\"other\":\"2\"}"), type));
+    assertNotEquals(
+        binder.read(Json.parse("{\"other\":\"2\"}"), type),
+        binder.read(Json.parse("{\"other\":\"3\"}"), type));
   }
 }

@@ -63,8 +63,8 @@ public final class Generator {
           String.join("\n", broken.subList(0, Math.min(10, broken.size())))
               + (broken.size() > 10 ? "\nand " + (broken.size() - 10) + " more" : ""));
     }
-    Shapes shapes = new Shapes(store, options.strictTypes());
-    Map<Key, Object> plans = plan(store, shapes);
+    Shapes shapes = new Shapes(store, options);
+    Map<Key, Object> plans = plan(store, shapes, options.style());
     Names names = new Names(options.basePackage(), plans.keySet());
     Map<Location, Key> whole = new LinkedHashMap<>();
     plans.keySet().stream().filter(key -> !key.part()).forEach(key -> whole.put(key.schema(), key));
@@ -85,7 +85,7 @@ public final class Generator {
   }
 
   /** Finds every type that needs a class, starting from the documents and their definitions. */
-  private static Map<Key, Object> plan(SchemaStore store, Shapes shapes) {
+  private static Map<Key, Object> plan(SchemaStore store, Shapes shapes, Style style) {
     Map<Key, Object> plans = new LinkedHashMap<>();
     Deque<Key> todo = new ArrayDeque<>();
     for (SchemaStore.Document document : store.documents()) {
@@ -103,6 +103,9 @@ public final class Generator {
           plans.put(key, plan);
           if (plan.base() != null) {
             todo.add(plan.base().key());
+            if (style == Style.RECORDS) {
+              todo.add(new Key(plan.base().key().schema(), Form.SHARED, true));
+            }
           }
           plan.members().forEach(member -> need(member.type(), todo));
           plan.matching().forEach(matching -> need(matching.value(), todo));
@@ -118,6 +121,14 @@ public final class Generator {
           List<Shapes.Branch> plan = shapes.branches(key.schema());
           plans.put(key, plan);
           plan.forEach(branch -> need(branch.type(), todo));
+        }
+        case SHARED -> {
+          Shapes.ObjectPlan plan =
+              shapes.objectPlan(new Key(key.schema(), Form.OBJECT, false));
+          plans.put(key, plan);
+          if (plan.base() != null) {
+            todo.add(new Key(plan.base().key().schema(), Form.SHARED, true));
+          }
         }
         case ENUM -> plans.put(key, shapes.enumValues(key.schema()));
         case WRAPPER -> {

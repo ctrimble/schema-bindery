@@ -1,5 +1,6 @@
 package com.xiantrimble.jsonschema.runtime;
 
+import com.xiantrimble.jsonschema.annotation.ExplicitNulls;
 import com.xiantrimble.jsonschema.annotation.MatchingProperties;
 import com.xiantrimble.jsonschema.annotation.OtherProperties;
 import com.xiantrimble.jsonschema.annotation.Position;
@@ -18,8 +19,10 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
@@ -48,6 +51,11 @@ final class ClassShape {
   Member others;
   Member remaining;
   Member whole;
+
+  /** A record's set of names that are null and not absent, and the names it keeps track of. */
+  Member nulls;
+
+  private Set<String> tracked = Set.of();
 
   private final List<Member> all = new ArrayList<>();
   private final Constructor<?> constructor;
@@ -105,6 +113,9 @@ final class ClassShape {
       matching.put(Patterns.compile(field.getAnnotation(MatchingProperties.class).value()), member);
     } else if (field.isAnnotationPresent(RemainingItems.class)) {
       remaining = member;
+    } else if (field.isAnnotationPresent(ExplicitNulls.class)) {
+      nulls = member;
+      tracked = Set.of(field.getAnnotation(ExplicitNulls.class).value());
     } else if (field.isAnnotationPresent(Value.class)) {
       whole = member;
     } else {
@@ -125,6 +136,33 @@ final class ClassShape {
       }
     }
     return values;
+  }
+
+  /** Notes that the JSON has a property or position. */
+  @SuppressWarnings("unchecked")
+  void markPresent(Object[] values, String name, Object value) {
+    Member flag = presence.get(name);
+    if (flag != null) {
+      values[flag.index] = Boolean.TRUE;
+    }
+    if (value == null && tracked.contains(name)) {
+      if (values[nulls.index] == null) {
+        values[nulls.index] = new LinkedHashSet<String>();
+      }
+      ((Set<String>) values[nulls.index]).add(name);
+    }
+  }
+
+  /** Says whether a member that is null in Java is null in the JSON too, and not absent. */
+  boolean isExplicitNull(Object bean, String name, Member member) {
+    if (!member.nullable) {
+      return false;
+    }
+    if (tracked.contains(name)) {
+      return nulls.get(bean) instanceof Set<?> names && names.contains(name);
+    }
+    Member flag = presence.get(name);
+    return flag == null || Boolean.TRUE.equals(flag.get(bean));
   }
 
   Object create(Object[] values) {

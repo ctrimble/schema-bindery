@@ -240,7 +240,7 @@ final class Metadata {
         || text.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES && text.indexOf('\0') < 0;
   }
 
-  private static CodeBlock strings(List<?> values) {
+  static CodeBlock strings(List<?> values) {
     return list(values.stream().map(value -> CodeBlock.of("$L", literal((String) value))).toList());
   }
 

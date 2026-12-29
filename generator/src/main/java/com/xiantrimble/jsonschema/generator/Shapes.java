@@ -52,9 +52,11 @@ final class Shapes {
   private Set<Location> used = new HashSet<>();
 
   private final boolean strict;
+  private final boolean records;
 
-  Shapes(SchemaStore store, boolean strict) {
-    this.strict = strict;
+  Shapes(SchemaStore store, Options options) {
+    this.strict = options.strictTypes();
+    this.records = options.style() == Style.RECORDS;
     this.store = store;
     this.facts = new Facts(store);
   }
@@ -66,7 +68,12 @@ final class Shapes {
   /** A map for the properties that match a pattern. */
   record Matching(String pattern, JavaType value) {}
 
-  /** A class with a member per property. */
+  /**
+   * A class with a member per property.
+   *
+   * @param base the class to extend. A record can't, so it repeats the members and shares an
+   *     interface with the base instead.
+   */
   record ObjectPlan(
       Generated base, List<Member> members, List<Matching> matching, JavaType others) {}
 
@@ -728,7 +735,8 @@ final class Shapes {
   ObjectPlan objectPlan(Key key) {
     Location schema = key.schema();
     Generated base = INHERIT && !key.part() ? base(schema) : null;
-    Set<String> inherited = base == null ? Set.of() : names(base.key().schema());
+    boolean extend = base != null && !records;
+    Set<String> inherited = extend ? names(base.key().schema()) : Set.of();
     Set<String> required = required(schema);
     Map<String, Location> own = Facts.referenceStandsAlone(schema)
         ? Map.of()
@@ -756,8 +764,8 @@ final class Shapes {
     return new ObjectPlan(
         base,
         members,
-        base == null ? matching(schema) : List.of(),
-        base == null ? others(schema) : JavaType.NEVER);
+        extend ? List.of() : matching(schema),
+        extend ? JavaType.NEVER : others(schema));
   }
 
   /** The first place that declares a property. */
@@ -978,7 +986,7 @@ final class Shapes {
         case ENUM -> 5;
         case OBJECT, TUPLE -> 4;
         case WRAPPER -> 1;
-        case UNION -> 0;
+        case UNION, SHARED -> 0;
       };
     }
     return type instanceof Scalar ? 3 : 2;

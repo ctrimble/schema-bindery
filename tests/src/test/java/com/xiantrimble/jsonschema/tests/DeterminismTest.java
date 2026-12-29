@@ -6,6 +6,7 @@ import com.xiantrimble.jsonschema.annotation.Draft;
 import com.xiantrimble.jsonschema.generator.GeneratedFile;
 import com.xiantrimble.jsonschema.generator.Generator;
 import com.xiantrimble.jsonschema.generator.Options;
+import com.xiantrimble.jsonschema.generator.Style;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -22,14 +23,14 @@ class DeterminismTest {
   @Test
   void orderOfKeysAndFilesDoesNotMatter() {
     for (Input set : sets()) {
-      List<GeneratedFile> expected = generate(set.draft, set.documents);
+      List<GeneratedFile> expected = generate(set.style, set.draft, set.documents);
       for (int seed = 0; seed < SEEDS; seed++) {
         Random random = new Random(seed);
         Map<String, Object> shuffled = new LinkedHashMap<>();
         for (String uri : shuffle(set.documents.keySet(), random)) {
           shuffled.put(uri, shuffle(set.documents.get(uri), "", false, random));
         }
-        assertEquals(expected, generate(set.draft, shuffled), set.name);
+        assertEquals(expected, generate(set.style, set.draft, shuffled), set.name);
       }
     }
   }
@@ -38,12 +39,12 @@ class DeterminismTest {
   @Test
   void orderOfPropertiesOnlyMovesMembers() {
     for (Input set : sets()) {
-      Map<String, List<String>> expected = lines(generate(set.draft, set.documents));
+      Map<String, List<String>> expected = lines(generate(set.style, set.draft, set.documents));
       for (int seed = 0; seed < SEEDS; seed++) {
         Random random = new Random(seed);
         Map<String, Object> shuffled = new LinkedHashMap<>();
         set.documents.forEach((uri, s) -> shuffled.put(uri, shuffle(s, "", true, random)));
-        assertEquals(expected, lines(generate(set.draft, shuffled)), set.name);
+        assertEquals(expected, lines(generate(set.style, set.draft, shuffled)), set.name);
       }
     }
   }
@@ -51,10 +52,10 @@ class DeterminismTest {
   @Test
   void addingADocumentLeavesTheOthersAlone() {
     Map<String, Object> documents = new TreeMap<>(Samples.shop());
-    List<GeneratedFile> before = generate(Draft.DRAFT_2020_12, documents);
+    List<GeneratedFile> before = generate(Style.RECORDS, Draft.DRAFT_2020_12, documents);
     documents.put("another.json", Map.of("type", "object", "properties", Map.of("id", true)));
     Map<String, String> after = new TreeMap<>();
-    generate(Draft.DRAFT_2020_12, documents).forEach(file -> after.put(file.path(), file.content()));
+    generate(Style.RECORDS, Draft.DRAFT_2020_12, documents).forEach(file -> after.put(file.path(), file.content()));
     for (GeneratedFile file : before) {
       if (!file.path().endsWith("/Schemas.java")) {
         assertEquals(file.content(), after.get(file.path()));
@@ -62,23 +63,27 @@ class DeterminismTest {
     }
   }
 
-  private record Input(String name, Draft draft, Map<String, Object> documents) {}
+  private record Input(String name, Style style, Draft draft, Map<String, Object> documents) {}
 
   private static List<Input> sets() {
     List<Input> out = new ArrayList<>();
-    out.add(new Input("shop", Draft.DRAFT_2020_12, Samples.shop()));
+    for (Style style : Style.values()) {
+      out.add(new Input("shop", style, Draft.DRAFT_2020_12, Samples.shop()));
+    }
     for (Suite.Case c : Suite.cases()) {
       if (c.draft() == Draft.DRAFT_7 || c.draft() == Draft.DRAFT_2020_12) {
         Map<String, Object> set = new TreeMap<>(c.others());
         set.put("schema.json", c.schema());
-        out.add(new Input(c.toString(), c.draft(), set));
+        Style style = out.size() % 2 == 0 ? Style.MUTABLE : Style.RECORDS;
+        out.add(new Input(c.toString(), style, c.draft(), set));
       }
     }
     return out;
   }
 
-  private static List<GeneratedFile> generate(Draft draft, Map<String, Object> documents) {
-    Generator generator = new Generator(Options.of("com.example").withDefaultDraft(draft));
+  private static List<GeneratedFile> generate(
+      Style style, Draft draft, Map<String, Object> documents) {
+    Generator generator = new Generator(Options.of("com.example").withDefaultDraft(draft).withStyle(style));
     documents.forEach(generator::add);
     return generator.generate();
   }
@@ -88,6 +93,13 @@ class DeterminismTest {
     Map<String, List<String>> out = new TreeMap<>();
     for (GeneratedFile file : files) {
       List<String> lines = new ArrayList<>();
+      if (file.content().contains(" record ")) {
+        // A record has its members on lines they share, so the words are compared instead.
+        lines.addAll(List.of(file.content().split("[\\s,;(){}\"]+")));
+        Collections.sort(lines);
+        out.put(file.path(), lines);
+        continue;
+      }
       for (String line : file.content().split("\n")) {
         String text = line.strip();
         if (text.contains("Objects.hash(")) {

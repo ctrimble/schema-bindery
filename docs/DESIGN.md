@@ -174,6 +174,21 @@ turns both off.
 - **Tuples**: a class with one member per position plus a list for the rest,
   written as a JSON array.
 
+### Records
+
+`--style records` gives records instead of mutable classes. Both styles carry the same annotations
+and give back the same schemas. What differs:
+
+- **Absent or null**: a record's component is `null` for both. A last component, `explicitNulls`,
+  names the properties that are `null` in the JSON. It is only there if the schema allows null on an
+  optional property.
+- **Making and changing**: each record has a `builder()` and a `toBuilder()`. The builder starts with
+  the values that a `const` fixes. Passing `null` to it writes a `null`.
+- **`allOf`**: a record can't extend, so it repeats the members. The record it builds on and the ones
+  that build on it share an interface, such as `PaymentLike`.
+- **Lists and maps** are copied and can't be changed.
+- An object with more than 240 properties stays a mutable class, since Java limits a record's size.
+
 ## 8. Versions
 
 Each document follows the version in its `$schema`. A `$ref` that leads into
@@ -195,7 +210,7 @@ Where the specifications leave room, this project does the following:
 
 | Choice | Pick | Alternative |
 |---|---|---|
-| Class style | mutable classes with getters and setters | records, behind a flag (next) |
+| Class style | mutable classes with getters and setters | records, with `--style records` |
 | Checking rules | on reading and on writing, each can be turned off | only when asked |
 | `format` | `String`, so no text changes on a round trip | `java.time`, `UUID`, `URI` as an option (not built) |
 | `integer` | `Long`; `Integer` or `BigInteger` if the bounds say so | `BigInteger` with strict types |
@@ -207,6 +222,7 @@ Where the specifications leave room, this project does the following:
   applies to: classes are generated and compiled, the schema comes back equal,
   the recreated schema gives the suite's answer for every value, and every valid
   value survives reading and writing.
+- Both class styles, with the usual and the strict types.
 - Every value in the suite against every schema: whatever the checks accept must
   fit the strict types and come out as it went in.
 - Shuffled keys, files and properties, compared byte for byte.

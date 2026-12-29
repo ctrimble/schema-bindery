@@ -15,10 +15,9 @@ public @interface Property {
   String value();
 
   /**
-   * Where the property's schema is, as a JSON Pointer from this class's own schema, when it isn't
-   * directly under {@code properties}: in a branch of {@code allOf}, for example. The keyword
-   * annotations on such a member are copies. The originals are in the keyword the pointer starts
-   * with.
+   * Where the property's schema is, when it isn't directly under this class's {@code properties}: a
+   * JSON Pointer from the class's own schema, or a document's address and a pointer into it. The
+   * keyword annotations on such a member are copies of what is there.
    */
   String from() default "";
 

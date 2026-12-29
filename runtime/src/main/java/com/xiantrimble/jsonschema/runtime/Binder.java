@@ -297,10 +297,7 @@ public final class Binder {
           Member member = shape.properties.get(name);
           if (member != null) {
             values[member.index()] = bind(value, member.type(), at.step((String) name));
-            Member present = shape.presence.get(name);
-            if (present != null) {
-              values[present.index()] = Boolean.TRUE;
-            }
+            shape.markPresent(values, name, value);
             return;
           }
           Member target = shape.others;
@@ -330,10 +327,7 @@ public final class Binder {
     for (int i = 0; i < Math.min(count, list.size()); i++) {
       Member member = shape.positions.get(i);
       values[member.index()] = bind(list.get(i), member.type(), at.step(Integer.toString(i)));
-      Member present = shape.presence.get(Integer.toString(i));
-      if (present != null) {
-        values[present.index()] = Boolean.TRUE;
-      }
+      shape.markPresent(values, Integer.toString(i), list.get(i));
     }
     if (shape.remaining != null) {
       List<Object> rest = list.size() > count ? new ArrayList<>(list.subList(count, list.size())) : new ArrayList<>();
@@ -380,7 +374,7 @@ public final class Binder {
     shape.properties.forEach(
         (name, member) -> {
           Object item = member.get(value);
-          if (item != null || isExplicitNull(value, shape, name, member)) {
+          if (item != null || shape.isExplicitNull(value, name, member)) {
             out.put(name, unbind(item));
           }
         });
@@ -391,15 +385,6 @@ public final class Binder {
       putAll(out, shape.others.get(value));
     }
     return out;
-  }
-
-  /** A null is written if the schema allows null and the property isn't marked as absent. */
-  private static boolean isExplicitNull(Object bean, ClassShape shape, String name, Member member) {
-    if (!member.nullable()) {
-      return false;
-    }
-    Member present = shape.presence.get(name);
-    return present == null || Boolean.TRUE.equals(present.get(bean));
   }
 
   private void putAll(Map<String, Object> out, Object others) {
@@ -417,7 +402,7 @@ public final class Binder {
       Member member = shape.positions.get(i);
       Object item = member.get(value);
       out.add(unbind(item));
-      if (item != null || isExplicitNull(value, shape, Integer.toString(i), member)) {
+      if (item != null || shape.isExplicitNull(value, Integer.toString(i), member)) {
         used = i + 1;
       }
     }

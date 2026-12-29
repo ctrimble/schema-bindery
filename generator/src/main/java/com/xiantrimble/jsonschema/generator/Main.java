@@ -21,6 +21,8 @@ public final class Main {
         --draft <version>  version of documents without $schema: 4, 6, 7, 2019-09 or 2020-12
                            (default: 2020-12)
         --no-jackson       leave out Jackson's own annotations
+        --style <style>    mutable, for classes with getters and setters, or records
+                           (default: mutable)
         --strict-types     make every value a schema allows fit the Java type, even if that gives
                            Object where a class would do
 
@@ -42,6 +44,7 @@ public final class Main {
     Draft draft = Draft.DRAFT_2020_12;
     boolean jackson = true;
     boolean strict = false;
+    Style style = Style.MUTABLE;
     try {
       for (int i = 0; i < args.length; i++) {
         switch (args[i]) {
@@ -49,6 +52,7 @@ public final class Main {
           case "--output" -> output = Path.of(next(args, i++));
           case "--draft" -> draft = draft(next(args, i++));
           case "--no-jackson" -> jackson = false;
+          case "--style" -> style = style(next(args, i++));
           case "--strict-types" -> strict = true;
           case "--help" -> {
             System.out.println(USAGE);
@@ -70,7 +74,7 @@ public final class Main {
       return 2;
     }
     try {
-      Generator generator = new Generator(new Options(packageName, draft, jackson, strict));
+      Generator generator = new Generator(new Options(packageName, draft, jackson, strict, style));
       try (Stream<Path> files = Files.walk(input)) {
         for (Path file : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
           String name = input.relativize(file).toString().replace('\\', '/');
@@ -100,6 +104,14 @@ public final class Main {
       throw new IllegalArgumentException(args[i] + " needs a value");
     }
     return args[i + 1];
+  }
+
+  private static Style style(String text) {
+    return switch (text) {
+      case "mutable" -> Style.MUTABLE;
+      case "records" -> Style.RECORDS;
+      default -> throw new IllegalArgumentException("There is no style " + text);
+    };
   }
 
   private static Draft draft(String text) {

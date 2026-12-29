@@ -6,6 +6,7 @@ import com.xiantrimble.jsonschema.annotation.Catalog;
 import com.xiantrimble.jsonschema.generator.GeneratedFile;
 import com.xiantrimble.jsonschema.generator.Generator;
 import com.xiantrimble.jsonschema.generator.Options;
+import com.xiantrimble.jsonschema.generator.Style;
 import com.xiantrimble.jsonschema.runtime.Binder;
 import com.xiantrimble.jsonschema.runtime.Json;
 import com.xiantrimble.jsonschema.runtime.MisfitException;
@@ -30,10 +31,12 @@ abstract class RoundTripSuite {
   private final Map<Suite.Case, String> packages = new LinkedHashMap<>();
   private final List<String> failed = new ArrayList<>();
   private final boolean strict;
+  private final Style style;
   private Compiled compiled;
 
-  RoundTripSuite(boolean strict) {
+  RoundTripSuite(boolean strict, Style style) {
     this.strict = strict;
+    this.style = style;
   }
 
   @BeforeAll
@@ -43,7 +46,7 @@ abstract class RoundTripSuite {
     for (Suite.Case c : Suite.cases()) {
       String name = "suite.s" + i++;
       try {
-        Generator generator = new Generator(Options.of(name).withDefaultDraft(c.draft()).withStrictTypes(strict));
+        Generator generator = new Generator(Options.of(name).withDefaultDraft(c.draft()).withStrictTypes(strict).withStyle(style));
         c.others().forEach(generator::add);
         files.addAll(generator.add("schema.json", c.schema()).generate());
         packages.put(c, name);
@@ -151,7 +154,7 @@ abstract class RoundTripSuite {
           }
         });
     System.out.println(
-        (strict ? "Strict" : "Usual") + " types. Read and written: " + count[0] + ", refused as invalid: " + count[1]
+        style + (strict ? ", strict" : ", usual") + " types. Read and written: " + count[0] + ", refused as invalid: " + count[1]
             + ", valid but no fit for the class: " + count[2] + " " + misfits);
     assertEquals("", String.join("\n", wrong));
   }

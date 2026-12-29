@@ -57,7 +57,7 @@ final class Names {
   }
 
   private static boolean isRoot(Key key) {
-    return key.schema().pointer().isEmpty() && !key.part();
+    return key.schema().pointer().isEmpty() && (!key.part() || key.form() == Form.SHARED);
   }
 
   ClassName of(Key key) {
@@ -73,7 +73,7 @@ final class Names {
   }
 
   private static Key container(Key key, Map<String, Key> whole) {
-    if (key.part()) {
+    if (key.part() && key.form() != Form.SHARED) {
       return whole.get(key.schema().toString());
     }
     String pointer = key.schema().pointer();
@@ -100,6 +100,7 @@ final class Names {
       String file = path.substring(path.lastIndexOf('/') + 1);
       String folder = absolute || path.indexOf('/') < 0 ? "" : path.substring(0, path.lastIndexOf('/'));
       String plain = file.replaceFirst("(?i)(\\.schema|\\.jsonschema)?\\.(json|jsonschema)$", "");
+      plain += key.form() == Form.SHARED ? "-like" : "";
       raw.put(key, plain);
       packages.put(key, packageName(folder));
       groups
@@ -170,7 +171,7 @@ final class Names {
             Candidate::key,
             Candidate::name,
             c -> c.rank * 2 + (c.exact ? 0 : 1),
-            c -> c.key.schema().pointer());
+            c -> c.key.schema().pointer() + (c.key.form() == Form.SHARED ? "#" : ""));
     // The outer type's name in front reads better than a code, if that is still free.
     Set<String> taken = new HashSet<>(outerNames);
     candidates.forEach(c -> taken.add(c.name.toLowerCase(Locale.ROOT)));
@@ -194,6 +195,11 @@ final class Names {
   }
 
   private static Candidate candidate(Key container, Key key) {
+    if (key.form() == Form.SHARED) {
+      Candidate type =
+          candidate(container, new Key(key.schema(), Form.OBJECT, false));
+      return new Candidate(key, type.name + "Like", 2, false);
+    }
     if (key.part()) {
       return new Candidate(key, key.form() == Form.TUPLE ? "OfTuple" : "OfObject", 0, true);
     }
@@ -325,6 +331,16 @@ final class Names {
     }
     String name = out.toString();
     return SourceVersion.isKeyword(name) || name.equals("record") ? name + "_" : name;
+  }
+
+  private static final Set<String> TAKEN_BY_OBJECT =
+      Set.of(
+          "clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait",
+          "builder", "toBuilder", "jacksonNeedsSchemaModule");
+
+  /** The name of a record's component, which can't be the name of a method without parameters. */
+  static String componentName(String memberName) {
+    return TAKEN_BY_OBJECT.contains(memberName) ? memberName + "_" : memberName;
   }
 
   /** The name of an enum constant: {@code inProgress} becomes {@code IN_PROGRESS}. */
