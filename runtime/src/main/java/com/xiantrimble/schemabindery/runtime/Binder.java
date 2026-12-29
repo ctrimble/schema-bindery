@@ -271,7 +271,7 @@ public final class Binder {
     Spot at = outer.into(type);
     ClassShape shape = SHAPES.get(type);
     Object[] values = shape.values();
-    if (shape.whole != null) {
+    if (shape.whole != null && (json != null || shape.wholeNullable)) {
       values[shape.whole.index()] = bind(json, shape.whole.type(), at);
       return shape.create(values);
     }

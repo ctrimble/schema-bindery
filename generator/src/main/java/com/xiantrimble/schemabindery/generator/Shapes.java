@@ -12,6 +12,7 @@ import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.Patterns;
 import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
+import com.xiantrimble.schemabindery.runtime.Validator;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -23,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -192,6 +192,14 @@ final class Shapes {
     JavaType listed = listedValues(schema);
     if (listed != null) {
       return listed;
+    }
+    if (kinds.equals(EnumSet.of(Kind.STRING))) {
+      Map<String, Location> texts = knownTexts(schema);
+      if (texts != null) {
+        return texts.isEmpty()
+            ? Scalar.STRING
+            : new Generated(new Key(schema, Form.TEXT, false), Form.TEXT);
+      }
     }
     boolean object = kinds.equals(EnumSet.of(Kind.OBJECT)) || !strict && kinds.equals(VALUES);
     if (object && !sureNames(schema).isEmpty()) {
@@ -425,6 +433,42 @@ final class Shapes {
       }
     }
     return null;
+  }
+
+  /**
+   * The strings that a schema names among the ones it allows, as in {@code {"anyOf": [{"enum":
+   * ["MIT"]}, {"type": "string"}]}}, each with the branch that describes it, or {@code null} if the
+   * schema isn't like that. Strings that break one of its other rules are left out.
+   */
+  Map<String, Location> knownTexts(Location schema) {
+    Map<String, Location> out = new LinkedHashMap<>();
+    boolean named = false;
+    for (Group group : groups(schema)) {
+      boolean open = false;
+      Map<String, Location> found = new LinkedHashMap<>();
+      for (Location branch : group.branches()) {
+        List<Object> values = branch.map() == null ? null : enumValues(branch);
+        if (values == null) {
+          open |= facts.of(branch).possible().contains(Kind.STRING);
+          continue;
+        }
+        for (Object value : values) {
+          if (value instanceof String text) {
+            found.putIfAbsent(text, values.size() == 1 ? branch : null);
+          }
+        }
+      }
+      if (open && !found.isEmpty()) {
+        named = true;
+        found.forEach(out::putIfAbsent);
+      }
+    }
+    if (!named) {
+      return null;
+    }
+    Validator validator = new Validator(store);
+    out.keySet().removeIf(text -> !validator.isValid(schema, text));
+    return out;
   }
 
   private static List<List<?>> ownValues(Location part) {
@@ -1091,7 +1135,8 @@ final class Shapes {
   private static int rank(JavaType type) {
     if (type instanceof Generated generated) {
       return switch (generated.form()) {
-        case ENUM -> 5;
+        case ENUM -> 6;
+        case TEXT -> 5;
         case OBJECT, TUPLE -> 4;
         case WRAPPER -> 1;
         case UNION, SHARED -> 0;
@@ -1117,13 +1162,20 @@ final class Shapes {
     if (a instanceof MapOf x && b instanceof MapOf y) {
       return new MapOf(join(x.value(), y.value()));
     }
-    BiFunction<JavaType, JavaType, Boolean> isText =
-        (type, other) ->
-            type == Scalar.STRING
-                && other instanceof Generated generated
-                && generated.form() == Form.ENUM
-                && enumValues(generated.key().schema()).stream()
-                    .allMatch(value -> value == null || value instanceof String);
-    return isText.apply(a, b) || isText.apply(b, a) ? Scalar.STRING : JavaType.ANY;
+    boolean open = isOpenText(a) || isOpenText(b);
+    return open && isText(a) && isText(b) ? Scalar.STRING : JavaType.ANY;
+  }
+
+  private static boolean isOpenText(JavaType type) {
+    return type == Scalar.STRING
+        || type instanceof Generated generated && generated.form() == Form.TEXT;
+  }
+
+  private boolean isText(JavaType type) {
+    return isOpenText(type)
+        || type instanceof Generated generated
+            && generated.form() == Form.ENUM
+            && enumValues(generated.key().schema()).stream()
+                .allMatch(value -> value == null || value instanceof String);
   }
 }

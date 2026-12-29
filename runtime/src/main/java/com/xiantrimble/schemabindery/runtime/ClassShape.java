@@ -52,6 +52,9 @@ final class ClassShape {
   Member remaining;
   Member whole;
 
+  /** Whether {@link #whole} holds a JSON {@code null}, or there is no object then. */
+  boolean wholeNullable;
+
   /** A record's set of names that are null and not absent, and the names it keeps track of. */
   Member nulls;
 
@@ -118,6 +121,7 @@ final class ClassShape {
       tracked = Set.of(field.getAnnotation(ExplicitNulls.class).value());
     } else if (field.isAnnotationPresent(Value.class)) {
       whole = member;
+      wholeNullable = field.getAnnotation(Value.class).nullable();
     } else {
       used = type.isRecord();
     }

@@ -36,6 +36,8 @@ sealed interface JavaType {
     TUPLE,
     /** An enum. */
     ENUM,
+    /** A class around a string, with constants for the values that the schema names. */
+    TEXT,
     /** A sealed interface. */
     UNION,
     /** A class around a document's single value. */

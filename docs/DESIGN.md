@@ -162,6 +162,10 @@ turns both off.
 - **A `oneOf` or `anyOf` of constants**: an enum, as if it were one `enum`. The `title` and
   `description` of each branch become its constant's Javadoc. A constant that isn't a text is named
   after its `title`. A branch that refers to an enum defined elsewhere keeps the sealed interface.
+- **Known strings or any other**, such as `{"anyOf": [{"enum": ["MIT"]}, {"type": "string"}]}`: a
+  small class around a string, the same in both styles. `License.MIT` is a constant,
+  `License.of("other")` takes any string, and two with the same text are equal. A known string that
+  another rule forbids gets no constant.
 - **`allOf`**: one class with all the properties. When it only adds to one
   referenced class, it extends that class. This is on trial
   ([the figures](COMPOUND_RULES.md)): one constant switches it off. Java doesn't let a class extend one nested in it, so a

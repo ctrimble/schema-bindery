@@ -10,4 +10,7 @@ import java.lang.annotation.Target;
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.FIELD)
-public @interface Value {}
+public @interface Value {
+  /** Whether a JSON {@code null} is held here too. If not, it means that there is no object. */
+  boolean nullable() default true;
+}
