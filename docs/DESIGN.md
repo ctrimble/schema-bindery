@@ -126,6 +126,8 @@ Same information in, same bytes out:
   counter. When two names in one class collide (`foo-bar` and `fooBar`), the one
   spelled like the Java name keeps it, and the other gets a suffix computed from
   its own name. Adding a schema therefore doesn't rename the others.
+  The one exception is a branch of a `oneOf` or `anyOf` that is named after what
+  sets it apart: a new branch with the same tag or property takes that name away.
 
 ## 7. Which Java type a schema gets
 
@@ -155,6 +157,8 @@ turns both off.
   (`OfString`). On reading, the branch is found by checking the value against
   each branch's schema, so no discriminator is needed. If the schema has
   properties of its own, its branches' properties become optional members.
+  A branch without a name of its own is named after its `title`, its tag (`"kind": "add"` gives
+  `Add`) or a required property that no other branch has. Failing that, it is `Option2`.
 - **`allOf`**: one class with all the properties. When it only adds to one
   referenced class, it extends that class. This is on trial
   ([the figures](COMPOUND_RULES.md)): one constant switches it off. Java doesn't let a class extend one nested in it, so a

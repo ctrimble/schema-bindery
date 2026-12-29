@@ -4,8 +4,10 @@ import com.palantir.javapoet.ClassName;
 import com.xiantrimble.schemabindery.generator.JavaType.Form;
 import com.xiantrimble.schemabindery.generator.JavaType.Key;
 import com.xiantrimble.schemabindery.runtime.Dialect;
+import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -15,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.zip.CRC32;
@@ -31,7 +34,11 @@ final class Names {
   private final Map<Key, ClassName> names = new HashMap<>();
   private final Map<Key, Key> containers = new HashMap<>();
 
-  Names(String basePackage, Collection<Key> keys) {
+  /** Finds a word for the alternative at a pointer, or {@code null}. */
+  private final BiFunction<Location, String, String> options;
+
+  Names(String basePackage, Collection<Key> keys, BiFunction<Location, String, String> options) {
+    this.options = options;
     this.basePackage = basePackage;
     Map<String, Key> whole = new HashMap<>();
     List<Key> roots = new ArrayList<>();
@@ -194,7 +201,7 @@ final class Names {
     keys.forEach(key -> nameNested(key, nested));
   }
 
-  private static Candidate candidate(Key container, Key key) {
+  private Candidate candidate(Key container, Key key) {
     if (key.form() == Form.SHARED) {
       Candidate type =
           candidate(container, new Key(key.schema(), Form.OBJECT, false));
@@ -243,8 +250,17 @@ final class Names {
                 title != null && step != null
                     ? typeName(title)
                     : "Item" + (step == null ? "" : Integer.parseInt(step) + 1));
-        case "oneOf", "anyOf" ->
-            name.append(title != null ? typeName(title) : "Option" + (Integer.parseInt(step) + 1));
+        case "oneOf", "anyOf" -> {
+          String at =
+              container.schema().pointer()
+                  + "/"
+                  + String.join("/", Arrays.copyOf(tokens, i + 1));
+          String word = title != null ? title : options.apply(key.schema(), at);
+          name.append(
+              word != null && (title != null || startsWell(typeName(word)))
+                  ? typeName(word)
+                  : "Option" + (Integer.parseInt(step) + 1));
+        }
         case "allOf" ->
             name.append(title != null ? typeName(title) : "Part" + (Integer.parseInt(step) + 1));
         default -> name.append(typeName(keyword));
@@ -252,6 +268,11 @@ final class Names {
       value = inner;
     }
     return new Candidate(key, clear(name.toString()), rank, exact);
+  }
+
+  /** A tag such as {@code 2.0} makes a worse name than a number does. */
+  private static boolean startsWell(String typeName) {
+    return Character.isLetter(typeName.charAt(0)) && !typeName.startsWith("Type_");
   }
 
   /**
