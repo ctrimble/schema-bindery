@@ -63,6 +63,9 @@ final class SourceWriter {
 
   private final Map<Key, List<Key>> nested = new HashMap<>();
 
+  /** The type that carries the keywords of a schema. */
+  private final Map<Location, Key> whole = new HashMap<>();
+
   SourceWriter(
       Options options,
       SchemaStore store,
@@ -77,6 +80,7 @@ final class SourceWriter {
     this.names = names;
     this.metadata = metadata;
     this.catalog = names.catalog();
+    plans.keySet().stream().filter(key -> !key.part()).forEach(key -> whole.put(key.schema(), key));
   }
 
   List<GeneratedFile> write() {
@@ -432,7 +436,7 @@ final class SourceWriter {
     return out;
   }
 
-  /** Names for the maps, chosen after the properties have theirs. The key "" is the last map. */
+  /** Names for the maps, chosen after the properties have theirs. The last map has no pattern. */
   private Map<String, String> mapNames(Shapes.ObjectPlan plan, Set<String> inherited) {
     Set<String> taken = new HashSet<>(inherited);
     named(plan.members(), inherited, false)
@@ -453,7 +457,7 @@ final class SourceWriter {
       if (!taken.add(name.toLowerCase(Locale.ROOT))) {
         name += "_" + Names.hash(name);
       }
-      out.put("", name);
+      out.put(null, name);
     }
     return out;
   }
@@ -515,12 +519,12 @@ final class SourceWriter {
               "The properties whose names match <code>$L</code>.\n", html(matching.pattern())),
           false);
     }
-    if (maps.containsKey("")) {
+    if (maps.containsKey(null)) {
       addMap(
           out,
           methods,
           fields,
-          maps.get(""),
+          maps.get(null),
           plan.others(),
           AnnotationSpec.builder(OtherProperties.class).build(),
           CodeBlock.of("The properties that have no member of their own.\n"),
@@ -577,10 +581,9 @@ final class SourceWriter {
     if (member.schema() == null) {
       return List.of();
     }
-    for (Key key : plans.keySet()) {
-      if (!key.part() && key.schema().equals(member.schema())) {
-        return List.of(Metadata.reference(names.of(key)));
-      }
+    Key own = whole.get(member.schema());
+    if (own != null) {
+      return List.of(Metadata.reference(names.of(own)));
     }
     return metadata.of(member.schema(), Set.of());
   }

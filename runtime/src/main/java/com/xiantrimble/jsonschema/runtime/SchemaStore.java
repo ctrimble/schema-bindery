@@ -235,6 +235,33 @@ public final class SchemaStore {
     return documents.get(uri);
   }
 
+  /** Follows every reference in the documents and lists those that lead nowhere. */
+  public synchronized List<String> brokenReferences() {
+    prepare();
+    List<String> out = new ArrayList<>();
+    for (Location at : List.copyOf(locations.values())) {
+      if (at.document.metaschema) {
+        continue;
+      }
+      Draft draft = at.dialect().draft();
+      List<String> keywords =
+          draft == Draft.DRAFT_2020_12
+              ? List.of("$ref", "$dynamicRef")
+              : draft == Draft.DRAFT_2019_09 ? List.of("$ref", "$recursiveRef") : List.of("$ref");
+      for (String keyword : keywords) {
+        if (at.map().get(keyword) instanceof String reference) {
+          try {
+            resolve(at, reference);
+          } catch (JsonException e) {
+            out.add(e.getMessage());
+          }
+        }
+      }
+    }
+    out.sort(null);
+    return out;
+  }
+
   /** Finds the schema at a pointer into a document. */
   public synchronized Location at(String documentUri, String pointer) {
     prepare();

@@ -8,6 +8,7 @@ import com.xiantrimble.jsonschema.generator.JavaType.Key;
 import com.xiantrimble.jsonschema.generator.JavaType.ListOf;
 import com.xiantrimble.jsonschema.generator.JavaType.MapOf;
 import com.xiantrimble.jsonschema.runtime.Json;
+import com.xiantrimble.jsonschema.runtime.JsonException;
 import com.xiantrimble.jsonschema.runtime.SchemaStore;
 import com.xiantrimble.jsonschema.runtime.SchemaStore.Location;
 import java.util.ArrayDeque;
@@ -56,6 +57,12 @@ public final class Generator {
   public List<GeneratedFile> generate() {
     SchemaStore store = new SchemaStore(options.defaultDraft());
     documents.forEach(store::add);
+    List<String> broken = store.brokenReferences();
+    if (!broken.isEmpty()) {
+      throw new JsonException(
+          String.join("\n", broken.subList(0, Math.min(10, broken.size())))
+              + (broken.size() > 10 ? "\nand " + (broken.size() - 10) + " more" : ""));
+    }
     Shapes shapes = new Shapes(store, options.strictTypes());
     Map<Key, Object> plans = plan(store, shapes);
     Names names = new Names(options.basePackage(), plans.keySet());

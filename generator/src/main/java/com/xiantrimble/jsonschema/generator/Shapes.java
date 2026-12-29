@@ -197,7 +197,7 @@ final class Shapes {
           ? types.iterator().next()
           : new Generated(new Key(schema, Form.UNION, false), Form.UNION);
     }
-    if (object && !names(schema).isEmpty()) {
+    if (kinds.equals(EnumSet.of(Kind.OBJECT)) && !names(schema).isEmpty()) {
       return objectClass(schema, false);
     }
     if (kinds.equals(VALUES)) {
@@ -831,8 +831,10 @@ final class Shapes {
     if (!(others(parent) instanceof JavaType.Any)) {
       return null;
     }
+    Set<String> own = Facts.named(store, schema, "properties").keySet();
     for (String name : parentNames) {
-      if (!property(schema, name).equals(property(parent, name))) {
+      // A property that is described again needs a member here, to hold the new description.
+      if (own.contains(name) || !property(schema, name).equals(property(parent, name))) {
         return null;
       }
     }

@@ -4,7 +4,6 @@ import com.palantir.javapoet.ClassName;
 import com.xiantrimble.jsonschema.generator.JavaType.Form;
 import com.xiantrimble.jsonschema.generator.JavaType.Key;
 import com.xiantrimble.jsonschema.runtime.Dialect;
-import com.xiantrimble.jsonschema.runtime.SchemaStore.Location;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -34,11 +33,11 @@ final class Names {
 
   Names(String basePackage, Collection<Key> keys) {
     this.basePackage = basePackage;
-    Map<Location, Key> whole = new HashMap<>();
+    Map<String, Key> whole = new HashMap<>();
     List<Key> roots = new ArrayList<>();
     for (Key key : keys) {
       if (!key.part()) {
-        whole.put(key.schema(), key);
+        whole.put(key.schema().toString(), key);
       }
       if (isRoot(key)) {
         roots.add(key);
@@ -73,20 +72,19 @@ final class Names {
     return containers.get(key);
   }
 
-  private static Key container(Key key, Map<Location, Key> whole) {
+  private static Key container(Key key, Map<String, Key> whole) {
     if (key.part()) {
-      return whole.get(key.schema());
+      return whole.get(key.schema().toString());
     }
-    Key best = null;
-    for (Map.Entry<Location, Key> entry : whole.entrySet()) {
-      Location outer = entry.getKey();
-      if (outer.document() == key.schema().document()
-          && key.schema().pointer().startsWith(outer.pointer() + "/")
-          && (best == null || outer.pointer().length() > best.schema().pointer().length())) {
-        best = entry.getValue();
+    String pointer = key.schema().pointer();
+    while (!pointer.isEmpty()) {
+      pointer = pointer.substring(0, pointer.lastIndexOf('/'));
+      Key outer = whole.get(key.schema().document().uri() + "#" + pointer);
+      if (outer != null) {
+        return outer;
       }
     }
-    return best;
+    throw new IllegalStateException("No class for the document around " + key);
   }
 
   // Documents
