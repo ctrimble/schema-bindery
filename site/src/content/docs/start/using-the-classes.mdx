@@ -1,0 +1,78 @@
+---
+title: Using the classes
+description: One order from start to finish. Build it, read it, handle each kind of payment, change it, check it and write it.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+An order has an `id`, a `status`, some `lines` and a `payment`. The payment is a card, an invoice or
+the text `"cash"`. [The schema and its classes](#the-schema) are at the end of this page.
+
+The code uses one mapper, made once with [the module](/start/getting-started/#use-the-classes):
+
+```java
+JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule()).build();
+```
+
+The parts are one program: each goes on with the variables of those before it. The build of this site
+runs it.
+
+## Build an order
+
+A type that the schema writes in place is inside the class it belongs to: `Order.LinesItem`,
+`Order.Status`, `Order.Payment.Card`. The `kind` of a card is always `"card"`, so it is filled in for
+you.
+
+<Use name="using" step="build" />
+
+## Read one
+
+Reading gives the same class. A property that isn't there is `null`. One that the schema doesn't
+name, here `giftWrap`, is kept in `otherProperties`.
+
+<Use name="using" step="read" />
+
+[Classes and records](/start/classes-and-records/) shows how to tell an absent property from a `null`.
+
+## Handle each kind of payment
+
+A `oneOf` of different types is a sealed interface with a type for each option. A plain value, such as
+`"cash"`, gets a small record around it.
+
+<Use name="using" step="payment" />
+
+From Java 21 on, a `switch` over the interface can do this too, and the compiler then tells you when
+an option is missing. [anyOf and oneOf](/mappings/any-of-and-one-of/) has the other shapes that a
+choice can take.
+
+## Change it
+
+A mutable class has setters. A record stays as it is, and `toBuilder()` starts a changed copy. No rule
+is checked yet, so a quantity of 0 is accepted here.
+
+<Use name="using" step="change" />
+
+## Check it
+
+`validate` lists every rule that the order breaks, and where.
+
+<Use name="using" step="check" />
+
+`Binder` and `Violation` are in the package `com.xiantrimble.schemabindery.runtime`. [Jakarta
+Validation](/start/jakarta-validation/) can do the same check with your own validator.
+
+## Write it
+
+Writing checks again, and refuses an order that breaks a rule. So the quantity has to be put right
+first. `giftWrap` is still there.
+
+<Use name="using" step="write" />
+
+[Reading and checking](/start/reading-and-checking/) shows what a refusal looks like and how to turn
+the checks on or off.
+
+## The schema
+
+<Example name="using" noValues />

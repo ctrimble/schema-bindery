@@ -1,16 +1,23 @@
 ---
 /** Code that uses an example's classes, in both styles, and what it prints. The build runs it. */
 import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
-import { example, styles } from '../data/examples';
+import { example, styles, type Style } from '../data/examples';
 
 interface Props {
   name: string;
+  /** Only this step, if the code has several. */
+  step?: string;
 }
 
-const { name } = Astro.props;
+const { name, step } = Astro.props;
 const shown = example(name);
-if (!shown.styles.mutable.use) {
-  throw new Error(`Example ${name} has no code that uses it`);
+
+function code(style: Style) {
+  const found = shown.styles[style].use?.find((part) => part.name === step);
+  if (!found) {
+    throw new Error(`Example ${name} has no code${step ? ` for the step ${step}` : ''} in ${style}`);
+  }
+  return found;
 }
 ---
 
@@ -19,9 +26,9 @@ if (!shown.styles.mutable.use) {
     {
       styles.map(({ style, label }) => (
         <TabItem label={label}>
-          <Code code={shown.styles[style].use!} lang="java" />
+          <Code code={code(style).code} lang="java" />
           <p class="prints">This prints:</p>
-          <Code code={shown.styles[style].output!} lang="text" />
+          <Code code={code(style).output} lang="text" />
         </TabItem>
       ))
     }

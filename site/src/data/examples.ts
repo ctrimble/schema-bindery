@@ -25,12 +25,19 @@ export interface Value {
   problems: Problem[];
 }
 
+/** A part of the code that uses an example's classes, and what it prints. */
+export interface Step {
+  name?: string;
+  code: string;
+  output: string;
+}
+
 export interface Example {
   title: string;
   schemas: { name: string; text: string }[];
   styles: Record<
     Style,
-    { files: JavaFile[]; warnings: string[]; use?: string; output?: string }
+    { files: JavaFile[]; warnings: string[]; use?: Step[] }
   >;
   values: Value[];
 }
