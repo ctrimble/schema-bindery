@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.xiantrimble.schemabindery.annotation.Property;
+import com.xiantrimble.schemabindery.annotation.SchemaDocument;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -31,7 +33,7 @@ class CompoundRulesTest {
         Json.normalize(Json.parse(schema)),
         Json.normalize(
             SchemaCatalog.of(classes.type("p.Schemas")).documents().get("thing.json")));
-    return classes.type("p.Thing");
+    return classes.type("p.ThingSchema$Thing");
   }
 
   private static Class<?> type(String schema, Style style) {
@@ -39,14 +41,25 @@ class CompoundRulesTest {
   }
 
   private static Class<?> nested(Class<?> outer, String name) {
-    return Arrays.stream(outer.getDeclaredClasses())
+    return around(outer)
         .filter(type -> type.getSimpleName().equals(name))
         .findFirst()
         .orElseThrow(() -> new AssertionError(name + " isn't in " + nestedNames(outer)));
   }
 
+  /** What is inside a class, or beside it if it is the document's root. */
+  private static Stream<Class<?>> around(Class<?> type) {
+    Class<?> document = type.getEnclosingClass();
+    boolean root =
+        document.isAnnotationPresent(SchemaDocument.class)
+            && document.getAnnotation(SchemaDocument.class).root() == type;
+    return Stream.concat(
+        Arrays.stream(type.getDeclaredClasses()),
+        root ? Arrays.stream(document.getDeclaredClasses()).filter(c -> c != type) : Stream.of());
+  }
+
   private static Set<String> nestedNames(Class<?> outer) {
-    return Arrays.stream(outer.getDeclaredClasses())
+    return around(outer)
         .map(Class::getSimpleName)
         .filter(name -> !name.equals("Builder"))
         .collect(Collectors.toSet());
@@ -234,7 +247,7 @@ class CompoundRulesTest {
 
   @ParameterizedTest
   @EnumSource
-  void circlesThatJavaForbidsAreLeftOut(Style style) {
+  void definitionsOfOneDocumentShareInterfacesToo(Style style) {
     Class<?> thing =
         type(
             """
@@ -245,7 +258,10 @@ class CompoundRulesTest {
                "a":{"allOf":[{"$ref":"#/$defs/b"}],"properties":{"a":{"type":"string"}}},
                "b":{"allOf":[{"$ref":"#/$defs/a"}],"properties":{"b":{"type":"string"}}}}}""",
             style);
-    assertEquals(Set.of(), interfaces(thing));
+    assertEquals(Set.of("BaseLike"), interfaces(thing));
+    // These two build on each other. Java allows only one of them to extend the other.
+    assertEquals(Set.of("ALike"), interfaces(nested(thing, "A")));
+    assertEquals(Set.of("ALike"), interfaces(nested(thing, "B")));
     assertEquals(Set.of("BaseLike"), interfaces(nested(nested(thing, "Base"), "Child")));
     survives(thing, "{\"id\":\"1\",\"top\":\"t\",\"child\":{\"id\":\"2\",\"n\":3,\"child\":{\"id\":\"4\"}}}");
   }

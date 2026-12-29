@@ -140,15 +140,15 @@ abstract class JacksonTests {
   @Test
   void anOrderSurvives() throws Exception {
     for (Mapper mapper : MAPPERS.values()) {
-      Object order = mapper.read(ORDER, classes.type("shop.Order"));
+      Object order = mapper.read(ORDER, classes.type("shop.OrderSchema$Order"));
       assertEquals("ABC-1", get(order, "id"));
       assertEquals("IN_PROGRESS", get(order, "status").toString());
-      assertEquals("shop.common.Customer", get(order, "customer").getClass().getName());
-      assertEquals("shop.Order$Card", get(order, "payment").getClass().getName());
+      assertEquals("shop.common.CustomerSchema$Customer", get(order, "customer").getClass().getName());
+      assertEquals("shop.OrderSchema$Card", get(order, "payment").getClass().getName());
       assertEquals("home", get(get(order, "position"), "item3"));
       assertEquals(Map.of("x-gift", "yes"), get(order, "xProperties"));
       assertTrue(Json.equal(Json.parse(ORDER), Json.parse(mapper.write(order))));
-      assertEquals(order, mapper.read(mapper.write(order), classes.type("shop.Order")));
+      assertEquals(order, mapper.read(mapper.write(order), classes.type("shop.OrderSchema$Order")));
     }
   }
 
@@ -166,11 +166,11 @@ abstract class JacksonTests {
         List.of(
             mapper(LENIENT_TWO::readValue, LENIENT_TWO::writeValueAsString),
             mapper(LENIENT_THREE::readValue, LENIENT_THREE::writeValueAsString))) {
-      Object order = mapper.read(broken, type("shop.Order"));
+      Object order = mapper.read(broken, type("shop.OrderSchema$Order"));
       assertNull(get(order, "id"));
       assertNull(get(order, "status"));
       assertEquals("Ada", get(get(order, "customer"), "name"));
-      assertEquals("shop.Order$Card", get(order, "payment").getClass().getName());
+      assertEquals("shop.OrderSchema$Card", get(order, "payment").getClass().getName());
       assertEquals(
           Map.of("/id", new BigDecimal(17), "/status", "lost", "/lines/1", "pear"),
           get(order, "unfitValues"));
@@ -182,9 +182,9 @@ abstract class JacksonTests {
           places);
     }
     for (Mapper mapper : MAPPERS.values()) {
-      Object order = mapper.read(broken, type("shop.Order"));
+      Object order = mapper.read(broken, type("shop.OrderSchema$Order"));
       assertThrows(Exception.class, () -> mapper.write(order));
-      assertThrows(Exception.class, () -> mapper.read("[]", type("shop.Order")));
+      assertThrows(Exception.class, () -> mapper.read("[]", type("shop.OrderSchema$Order")));
     }
   }
 
@@ -194,14 +194,14 @@ abstract class JacksonTests {
       Exception missing =
           assertThrows(
               Exception.class,
-              () -> mapper.read("{\"id\":\"ABC-1\",\"lines\":[]}", classes.type("shop.Order")));
+              () -> mapper.read("{\"id\":\"ABC-1\",\"lines\":[]}", classes.type("shop.OrderSchema$Order")));
       assertTrue(missing.getMessage().contains("/lines has 0 items and needs at least 1"));
       Exception condition =
           assertThrows(
               Exception.class,
               () ->
                   mapper.read(
-                      ORDER.replace("inProgress", "shipped"), classes.type("shop.Order")));
+                      ORDER.replace("inProgress", "shipped"), classes.type("shop.OrderSchema$Order")));
       assertTrue(condition.getMessage().contains("has no \"trackingCode\""));
       Exception writing =
           assertThrows(Exception.class, () -> mapper.write(emptyOrder()));
@@ -218,7 +218,7 @@ abstract class JacksonTests {
   @Test
   void generatedClassesWorkInsideOthers() throws Exception {
     Envelope envelope = new Envelope();
-    envelope.orders = List.of(TWO.readValue(ORDER, classes.type("shop.Order")));
+    envelope.orders = List.of(TWO.readValue(ORDER, classes.type("shop.OrderSchema$Order")));
     for (Mapper mapper : MAPPERS.values()) {
       Map<?, ?> written = (Map<?, ?>) Json.parse(mapper.write(envelope));
       assertTrue(Json.equal(List.of(Json.parse(ORDER)), written.get("orders")));
@@ -227,7 +227,7 @@ abstract class JacksonTests {
 
   @Test
   void simpleClassesNeedNoModule() throws Exception {
-    Class<?> type = classes.type("shop.common.Customer");
+    Class<?> type = classes.type("shop.common.CustomerSchema$Customer");
     String json = "{\"name\":\"Ada\",\"age\":36,\"friends\":[{\"name\":\"Grace\"}],\"since\":1815}";
     ObjectMapper two = new ObjectMapper();
     JsonMapper three = JsonMapper.builder().build();
@@ -237,14 +237,14 @@ abstract class JacksonTests {
 
   @Test
   void withoutTheModuleHardClassesFailLoudly() throws Exception {
-    Object order = TWO.readValue(ORDER, classes.type("shop.Order"));
+    Object order = TWO.readValue(ORDER, classes.type("shop.OrderSchema$Order"));
     assertThrows(Exception.class, () -> new ObjectMapper().writeValueAsString(order));
     assertThrows(
         Exception.class, () -> JsonMapper.builder().build().writeValueAsString(order));
     assertThrows(
-        Exception.class, () -> new ObjectMapper().readValue(ORDER, classes.type("shop.Order")));
+        Exception.class, () -> new ObjectMapper().readValue(ORDER, classes.type("shop.OrderSchema$Order")));
     assertThrows(
         Exception.class,
-        () -> JsonMapper.builder().build().readValue(ORDER, classes.type("shop.Order")));
+        () -> JsonMapper.builder().build().readValue(ORDER, classes.type("shop.OrderSchema$Order")));
   }
 }

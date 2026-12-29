@@ -80,20 +80,44 @@ Every keyword has a home, chosen by one rule:
    can hold any JSON, so there is always a place.
 
 ```java
-@JsonSchema(catalog = Schemas.class, document = "order.schema.json", at = "",
-    draft = Draft.DRAFT_2020_12)
-@Type("object")
-@Required({"id", "lines"})
-public class Order {
-  @Property("id") @JsonProperty("id")
-  @Type("string") @Pattern("^[A-Z]{3}-[0-9]+$")
-  private String id;
+@SchemaDocument(uri = "order.schema.json", draft = Draft.DRAFT_2020_12, root = Order.class,
+    catalog = Schemas.class)
+public final class OrderSchema {
 
-  @Property("lines") @JsonProperty("lines")
-  @Type("array") @MinItems(1) @Items(@Sub(LinesItem.class))
-  private List<LinesItem> lines;
-  ...
+  @JsonSchema
+  @Type("object")
+  @Required({"id", "lines"})
+  public static class Order {
+    @Property("id") @JsonProperty("id")
+    @Type("string") @Pattern("^[A-Z]{3}-[0-9]+$")
+    private String id;
+
+    @Property("lines") @JsonProperty("lines")
+    @Type("array") @MinItems(1) @Items(@Sub(LinesItem.class))
+    private List<LinesItem> lines;
+    ...
+  }
+
+  @JsonSchema(at = "/$defs/card")
+  public static class Card { ... }
+}
 ```
+
+Each document gets one file, with a class around all of its types. That class holds what is true of
+the whole document: its address and its version. Inside it:
+
+- **The root and the definitions are side by side.** The root is named after the file, and the class
+  around it adds `Schema`: `order.json` and `order-schema.json` both give `OrderSchema.Order`. A
+  definition is what stands under `$defs`, `definitions` or any other key that doesn't put its schema
+  to use, however deep.
+- **A type written in place**, such as an enum on one property or the options of a `oneOf`, is inside
+  the class it was written in: `OrderSchema.Order.Status`.
+- **Names**: two documents can define the same name, since each has a class of its own. A definition
+  named like the root gets `Definition` added.
+
+It is the same for every document, so a small change to a schema doesn't move its classes. Side by side
+is also what lets a class share an interface with a definition of its own document. With the
+definitions inside the root's class, Java would see a circle.
 
 All annotations are kept at runtime, so ordinary reflection reads them. The
 runtime also returns whole schemas: `SchemaCatalog.of(Schemas.class)`.
@@ -178,8 +202,8 @@ anything when the condition fails. `--strict-types` turns them off.
   inherited. Instead, a class that others build on gets an interface with its getters, such as
   `PaymentLike`, and every class that builds on it implements that. A class can build on several, and
   can describe an inherited property again. The interface is left out where a property gets a type
-  that can't stand in for the inherited one, and where Java would see a circle, as in a document that
-  builds on its own definition. This replaced `extends` ([the figures](COMPOUND_RULES.md)).
+  that can't stand in for the inherited one, and where Java would see a circle, as with two
+  definitions that build on each other. This replaced `extends` ([the figures](COMPOUND_RULES.md)).
 - **`not`, `if`/`then`/`else`, dependencies, `unevaluated*`**: they narrow types
   where they rule something out, and are always checked. A property that only a
   `then`, an `else` or a dependency names becomes a member, with the type it gets there
@@ -279,8 +303,9 @@ there corresponds to `oneOf`, `if` or `unevaluatedProperties`.
 
 Each document follows the version in its `$schema`. A `$ref` that leads into
 another document leads into that document's rules, for the types and for the
-checks. The version is in each class's `@JsonSchema`. A document without
-`$schema` gets the default given to the generator. The catalog marks it as
+checks. The version is in the `@SchemaDocument` around the classes, and in `@JsonSchema` where a part
+of the document has another. A document without
+`$schema` gets the default given to the generator. `@SchemaDocument` marks it as
 assumed, and the recreated schema doesn't gain a `$schema`.
 
 Where the specifications leave room, this project does the following:

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.xiantrimble.schemabindery.annotation.Catalog;
 import com.xiantrimble.schemabindery.annotation.Draft;
-import com.xiantrimble.schemabindery.annotation.JsonSchema;
+import com.xiantrimble.schemabindery.annotation.SchemaDocument;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
 import com.xiantrimble.schemabindery.runtime.Json;
@@ -78,12 +78,14 @@ class MixedVersionsTest {
     DOCUMENTS.forEach(generator::add);
     generator.add("silent.json", "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}");
     Compiled classes = Compiled.compile(generator.generate());
+    SchemaCatalog versions = SchemaCatalog.of(classes.type("mixed.Schemas"));
     assertEquals(
-        Draft.DRAFT_2020_12, classes.type("mixed.New").getAnnotation(JsonSchema.class).draft());
+        Draft.DRAFT_2020_12, versions.draft(classes.type("mixed.NewSchema$New")));
     assertEquals(
-        Draft.DRAFT_4, classes.type("mixed.Old$Pair").getAnnotation(JsonSchema.class).draft());
+        Draft.DRAFT_4, versions.draft(classes.type("mixed.OldSchema$Pair")));
     Catalog catalog = classes.type("mixed.Schemas").getAnnotation(Catalog.class);
-    for (Catalog.Document document : catalog.value()) {
+    for (Class<?> each : catalog.value()) {
+      SchemaDocument document = each.getAnnotation(SchemaDocument.class);
       boolean silent = document.uri().equals("silent.json");
       assertEquals(silent, document.assumed());
       if (silent) {

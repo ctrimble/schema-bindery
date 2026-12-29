@@ -39,7 +39,7 @@ class ValidationTest {
         new Generator(Options.of("p").withStyle(style).withValidation(true))
             .add("thing.json", schema)
             .generate();
-    return Compiled.compile(files).type("p.Thing");
+    return Compiled.compile(files).type("p.ThingSchema$Thing");
   }
 
   /** The messages by the paths, which must be the same with every implementation. */
@@ -68,7 +68,7 @@ class ValidationTest {
   @ParameterizedTest
   @EnumSource
   void everyProblemHasItsPath(Style style) {
-    Object order = BINDER.read(Json.parse(BROKEN), shop(style, true).type("shop.Order"));
+    Object order = BINDER.read(Json.parse(BROKEN), shop(style, true).type("shop.OrderSchema$Order"));
     Map<String, String> problems = problems(order);
     assertEquals("doesn't match ^[A-Z]{3}-[0-9]+$", problems.get("id"));
     assertEquals(
@@ -90,7 +90,7 @@ class ValidationTest {
   @ParameterizedTest
   @EnumSource
   void hibernateValidatorAlsoTellsTheRule(Style style) {
-    Object order = BINDER.read(Json.parse(BROKEN), shop(style, true).type("shop.Order"));
+    Object order = BINDER.read(Json.parse(BROKEN), shop(style, true).type("shop.OrderSchema$Order"));
     List<Violation> attached = new ArrayList<>();
     for (var violation : Validators.ALL.get("Hibernate Validator").validate(order)) {
       attached.add(
@@ -112,7 +112,7 @@ class ValidationTest {
   @ParameterizedTest
   @EnumSource
   void ordersInsideOtherObjectsAreCheckedOnce(Style style) {
-    Class<?> type = shop(style, true).type("shop.Order");
+    Class<?> type = shop(style, true).type("shop.OrderSchema$Order");
     Object order = BINDER.read(Json.parse("{\"id\":\"ABC-1\"}"), type);
     int each = BINDER.validate(order).size();
     for (var validator : Validators.ALL.values()) {
@@ -124,7 +124,7 @@ class ValidationTest {
   @ParameterizedTest
   @EnumSource
   void theConstraintCanGoOnAProperty(Style style) {
-    Class<?> type = shop(style, false).type("shop.Order");
+    Class<?> type = shop(style, false).type("shop.OrderSchema$Order");
     Object order = BINDER.read(Json.parse("{\"id\":7,\"lines\":[7]}"), type);
     assertEquals(Map.of(), problems(order));
     Map<String, String> problems = problems(new Envelope(order, order));
@@ -182,7 +182,7 @@ class ValidationTest {
   @EnumSource
   void objectsMadeInJavaAreChecked(Style style) throws Exception {
     Compiled shop = shop(style, true);
-    Class<?> type = shop.type("shop.Order");
+    Class<?> type = shop.type("shop.OrderSchema$Order");
     Object order =
         style == Style.RECORDS
             ? call(call(type.getMethod("builder").invoke(null), "id", "nope"), "build")

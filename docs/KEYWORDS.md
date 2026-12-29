@@ -23,7 +23,7 @@ in the recreated schema. The columns say what else happens.
 | `$recursiveRef`, `$recursiveAnchor` | 19 | Type + Runtime | Type of the starting target. The check uses the outermost matching schema. |
 | `$dynamicRef`, `$dynamicAnchor` | 20 | Type + Runtime | Same, by name. |
 | `definitions` | 4 to 7 | Type | Each definition that needs a class gets one; the others are used where they are referenced. Later drafts still accept it as a place to point to. |
-| `$defs` | 19, 20 | Type | Same. The two spellings are kept apart. |
+| `$defs` | 19, 20 | Type | Same. The two spellings are kept apart. The classes stand beside the root's, in the class of the document. |
 | `$vocabulary` | 19, 20 | Runtime | Only matters in a meta-schema: a dialect without the validation vocabulary doesn't check validation keywords. |
 | `$comment` | 7+ | Metadata | |
 | `true` / `false` schemas | 6+ | Type | `true` is `Object`. `false` is an `Object` member that must stay absent. `{}` and `true` are kept apart. |

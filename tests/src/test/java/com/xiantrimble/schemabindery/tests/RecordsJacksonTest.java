@@ -20,13 +20,13 @@ class RecordsJacksonTest extends JacksonTests {
 
   @Override
   Object emptyOrder() throws Exception {
-    return call(builder("shop.Order"), "build");
+    return call(builder("shop.OrderSchema$Order"), "build");
   }
 
   @Test
   void aNullIsNotTheSameAsNothing() throws Exception {
     for (Mapper mapper : mappers().values()) {
-      Object order = mapper.read(ORDER, type("shop.Order"));
+      Object order = mapper.read(ORDER, type("shop.OrderSchema$Order"));
       assertNull(get(order, "note"));
       assertEquals(Set.of("note"), get(order, "explicitNulls"));
       Object changed = call(call(call(order, "toBuilder"), "note", "hello"), "build");
@@ -39,15 +39,15 @@ class RecordsJacksonTest extends JacksonTests {
 
   @Test
   void aNewObjectStartsWithItsFixedValues() throws Exception {
-    assertEquals("card", get(call(builder("shop.Order$Card"), "build"), "kind"));
+    assertEquals("card", get(call(builder("shop.OrderSchema$Card"), "build"), "kind"));
   }
 
   @Test
   void typesThatShareAnAllOfShareAnInterface() {
-    Class<?> like = type("shop.Order$PaymentLike");
-    assertTrue(like.isAssignableFrom(type("shop.Order$Payment")));
-    assertTrue(like.isAssignableFrom(type("shop.Order$Card")));
-    assertTrue(like.isAssignableFrom(type("shop.Order$Invoice")));
-    assertFalse(like.isAssignableFrom(type("shop.Order$LinesItem")));
+    Class<?> like = type("shop.OrderSchema$PaymentLike");
+    assertTrue(like.isAssignableFrom(type("shop.OrderSchema$Payment")));
+    assertTrue(like.isAssignableFrom(type("shop.OrderSchema$Card")));
+    assertTrue(like.isAssignableFrom(type("shop.OrderSchema$Invoice")));
+    assertFalse(like.isAssignableFrom(type("shop.OrderSchema$Order$LinesItem")));
   }
 }
