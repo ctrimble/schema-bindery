@@ -289,7 +289,8 @@ public final class SchemaStore {
     if (resource == null) {
       throw new JsonException(
           "The reference " + reference + " at " + from + " leads to "
-              + Uris.withoutFragment(target) + ", which isn't one of the documents");
+              + Uris.withoutFragment(target).replaceFirst("^" + LOCAL, "")
+              + ", which isn't one of the documents");
     }
     String fragment = Uris.fragment(target);
     if (fragment.isEmpty()) {

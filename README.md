@@ -1,0 +1,68 @@
+# JSON Schema bindings for Java
+
+Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson, check
+the schema's rules as they do, and can give the schemas back.
+
+This is a first version. [docs/DESIGN.md](docs/DESIGN.md) explains the choices and
+[docs/KEYWORDS.md](docs/KEYWORDS.md) covers every keyword from draft 4 to 2020-12.
+
+## Generate
+
+Needs Java 17 and Maven.
+
+```sh
+mvn install
+mvn -q -pl generator exec:java -Dexec.args="--package com.example.shop --output out tests/src/test/resources/shop"
+```
+
+`--draft 7` sets the version of documents that don't name one with `$schema`. `--strict-types` picks
+only types that fit every value a schema allows. `--no-jackson` leaves Jackson's annotations out.
+
+## Use
+
+```java
+JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule()).build();   // Jackson 3
+ObjectMapper mapper = new ObjectMapper().registerModule(new SchemaModule());      // Jackson 2
+
+Order order = mapper.readValue(json, Order.class);
+String text = mapper.writeValueAsString(order);
+```
+
+A value that breaks a rule is refused, with its place and the rule:
+
+```
+/lines has 0 items and needs at least 1 (order.schema.json#/properties/lines/minItems)
+```
+
+`new SchemaModule(Binder.create().checkOnWrite(false))` turns a check off.
+
+An application needs the `annotations`, `runtime` and `jackson2` or `jackson3` jars. It never needs
+the generator.
+
+## Get the schemas back
+
+```java
+SchemaCatalog schemas = SchemaCatalog.of(Schemas.class);     // Schemas is generated too
+String text = Json.writePretty(schemas.schema(Order.class));
+```
+
+Single keywords are ordinary annotations:
+
+```java
+Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
+```
+
+## Modules
+
+| Module | What it is |
+|---|---|
+| `annotations` | One annotation per keyword, and those that line members up with JSON. |
+| `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
+| `jackson2`, `jackson3` | A `SchemaModule` each. |
+| `generator` | The generator and its command line. |
+| `tests` | The whole trip, including the official JSON Schema Test Suite. |
+
+## Third-party files
+
+`tests/src/test/resources/suite` is from the JSON Schema Test Suite (MIT). The meta-schemas in
+`runtime` are from json-schema.org (BSD 3-clause or AFL 3.0). Each folder has its notice.

@@ -10,16 +10,18 @@ The rule-by-rule table is in [KEYWORDS.md](KEYWORDS.md).
 
 | | jsonschema2pojo 1.3.4 | Micronaut JSON Schema 2.5 | This project |
 |---|---|---|---|
-| `oneOf` / `anyOf` / `allOf` | ignored | `oneOf` at the top level only, otherwise `Object` | sealed types, merged classes, checked |
-| `not`, `if`/`then`/`else` | ignored | ignored | checked by the runtime library |
-| `patternProperties`, tuples, `dependencies` | ignored | ignored | typed where Java can, always checked |
-| Drafts | not stated, mostly draft 3/4 words | 2020-12 | 4, 6, 7, 2019-09, 2020-12 |
+| Aim | stable, widely used, many options | part of the Micronaut framework | every rule, and the way back |
+| `oneOf` / `anyOf` / `allOf` | not read | `oneOf` at the top level, simple `anyOf` and `allOf`, otherwise `Object` | sealed types or merged classes, checked |
+| `not`, `if`/`then`/`else` | not read | not supported | checked, and used to narrow types |
+| `patternProperties`, tuples, `dependencies` | not read | not supported | typed where Java can, always checked |
+| Versions | not read from `$schema` | 2020-12 | 4, 6, 7, 2019-09, 2020-12, mixed in one set |
 | Schema recreated from the classes | no | no | yes |
 
-Sources: the jsonschema2pojo reference wiki, issue 392 and its 1.3.4 source,
-and the Micronaut JSON Schema guide (all read 2026-12-29). Tools that go the
-other way, such as victools' jsonschema-generator, make a *new* schema from Java
-types. They can't return the one you started with.
+The jsonschema2pojo column comes from its 1.3.4 source: none of the keywords in "not read" appear in
+its core module. Its `javaType` and `javaName` extensions can be added here without a design change.
+The Micronaut column comes from its guide. Both were read on 2026-12-29. Tools that go the other
+way, such as victools' jsonschema-generator, make a *new* schema from Java types. They can't return
+the one you started with.
 
 ## 2. Frameworks
 
@@ -27,8 +29,8 @@ types. They can't return the one you started with.
 |---|---|---|---|
 | Jackson 2 | 2.23.1 | 45,545 | first version |
 | Jackson 3 | 3.3.1 | 4,513 | first version, same generated classes as Jackson 2 |
-| Gson | 2.15.0 | 36,363 | next |
-| JSON-B (Yasson, Johnzon) | API 3.0, Yasson 3.0.5 | not in the list I read | next |
+| Gson | 2.15.0 | 36,363 | not built yet |
+| JSON-B (Yasson, Johnzon) | API 3.0, Yasson 3.0.5 | not in the list I read | not built yet |
 | Fastjson2 | 2.0.67 | 1,447 | later, if wanted |
 | Moshi | 1.15.2 (Dec 2024) | not in the list I read | later, if wanted |
 
@@ -42,7 +44,7 @@ annotations   the annotations on the generated classes          no dependencies
 runtime       recreate, check and bind                          annotations
 jackson2      Jackson 2 module                                  runtime + Jackson 2
 jackson3      Jackson 3 module                                  runtime + Jackson 3
-(gson, jsonb) one small adapter each                            runtime + framework
+(gson, jsonb  not built yet: one small adapter each             runtime + framework)
 generator     reads schemas, writes Java source, command line   runtime + JavaPoet
 ```
 
@@ -57,8 +59,9 @@ four frameworks behaving the same.
 
 The generated classes also carry the framework's own annotations for everything
 it can express (`@JsonProperty`, `@JsonAnySetter`, `@JsonValue`, ...). So simple
-classes still work without the adapter. Without it, no rules are checked, and a
-type that needs it fails instead of losing data.
+classes still work without the adapter. Without it no rules are checked and an
+explicit `null` is left out, and a class that needs it, such as a tuple, fails
+with a message that says so.
 
 ## 4. Where the metadata lives
 
@@ -67,7 +70,7 @@ Every keyword has a home, chosen by one rule:
 1. **A schema that became a class or a property** has its keywords as
    annotations there.
 2. **A schema that became a class of its own but sits inside another keyword**
-   is a class reference: `@Items(@Sub(OrderLine.class))`.
+   is a class reference: `@Items(@Sub(LinesItem.class))`.
 3. **A schema with no Java counterpart** (a `not`, an `if`, the string inside a
    list) is JSON text in its keyword's annotation:
    `@Items(@Sub(json = "{\"minLength\":1,\"type\":\"string\"}"))`.
@@ -76,7 +79,8 @@ Every keyword has a home, chosen by one rule:
    can hold any JSON, so there is always a place.
 
 ```java
-@JsonSchema(catalog = Schemas.class, document = "order.json", at = "")
+@JsonSchema(catalog = Schemas.class, document = "order.schema.json", at = "",
+    draft = Draft.DRAFT_2020_12)
 @Type("object")
 @Required({"id", "lines"})
 public class Order {
@@ -85,8 +89,8 @@ public class Order {
   private String id;
 
   @Property("lines") @JsonProperty("lines")
-  @Type("array") @MinItems(1) @Items(@Sub(OrderLine.class))
-  private List<OrderLine> lines;
+  @Type("array") @MinItems(1) @Items(@Sub(LinesItem.class))
+  private List<LinesItem> lines;
   ...
 ```
 
@@ -106,8 +110,8 @@ Kept: every keyword and value, `$comment`, unknown keywords, whether a schema
 was inline or a `$ref`, `definitions` against `$defs`, `id` against `$id`,
 array order, and `true`/`{}` as different spellings of the same rule.
 
-Not kept: whitespace, order of keys, and which escapes a string used
-(`\u0041` for `A`). Files with the same key twice in one object are refused,
+Not kept: whitespace, order of keys, which escapes a string used (`\u0041` for
+`A`), how an exponent was spelled (`1e2` or `1E+2`), and the sign of `-0`. Files with the same key twice in one object are refused,
 since JSON readers disagree about what they mean.
 
 ## 6. Deterministic output
@@ -123,25 +127,45 @@ Same information in, same bytes out:
   spelled like the Java name keeps it, and the other gets a suffix computed from
   its own name. Adding a schema therefore doesn't rename the others.
 
-## 7. The hard rules in short
+## 7. Which Java type a schema gets
+
+JSON Schema says what a value must not break, not what it is. So the generator
+works out what a schema rules out and picks the narrowest Java type that covers
+what is left.
+
+For each schema and each kind of JSON value (null, boolean, integer, other
+number, string, array, object) it keeps two answers: could the schema accept
+some values of this kind, and does it surely accept all of them. `allOf` narrows
+both, `anyOf` widens both, `oneOf` also drops kinds that two branches surely
+accept, and `not` swaps the two. When it can't tell, a kind stays possible. The
+same is done for each property and each array position.
+
+A type therefore promises only what the schema guarantees, and the runtime
+checks the rest. All of this is in one class, `Shapes`. The annotations and the
+checks don't depend on it, so any rule can be modeled another way later without
+losing information.
+
+Two shortcuts go beyond the strict answer, because it would be `Object` almost
+everywhere: a schema that lists `properties` without `"type": "object"` is taken
+to be about objects, and an unbounded `integer` is a `Long`. `--strict-types`
+turns both off.
 
 - **`oneOf` / `anyOf`**: if the branches are different Java types, a sealed
   interface. Object branches implement it, other branches are small records
   (`OfString`). On reading, the branch is found by checking the value against
   each branch's schema, so no discriminator is needed. If the schema has
-  properties of its own, its branches' properties are merged into one class as
-  optional members, and the runtime checks which combinations are allowed.
-- **`allOf`**: one class with all the properties. When it is one `$ref` plus
-  additions, the class extends the referenced class.
-- **`not`, `if`/`then`/`else`, `contains`, `propertyNames`, dependencies,
-  `unevaluated*`**: no Java shape of their own, always checked. Properties
-  named only in `then` or `else` still become members.
-- **`$ref`**: the referenced schema's Java type. In drafts 4 to 7 the keywords
-  beside `$ref` have no effect. They are kept but not applied. From 2019-09 they
-  apply, as if in an `allOf`.
-- **Recursive and dynamic references**: a class can simply mention itself.
-  `$dynamicRef` and `$recursiveRef` get the type of their starting target, and
-  the check follows the real dynamic scope.
+  properties of its own, its branches' properties become optional members.
+- **`allOf`**: one class with all the properties. When it only adds to one
+  referenced class, it extends that class. This is on trial: one constant
+  switches it off. Java doesn't let a class extend one nested in it, so a
+  document that extends its own definition copies the members instead.
+- **`not`, `if`/`then`/`else`, dependencies, `unevaluated*`**: they narrow types
+  where they rule something out, and are always checked. A property named only in
+  `then` becomes a member, but its type is `Object`, since the schema says nothing
+  about it when the condition fails.
+- **Recursive and dynamic references**: a class can simply mention itself. A
+  dynamic reference that can lead to several places is `Object`, and the check
+  follows the real path.
 - **Absent or null**: a getter returns `null` for both. Where the schema allows
   null on an optional property the class also has `hasX()` and `unsetX()`, and
   `setX(null)` writes an explicit `null`.
@@ -150,24 +174,51 @@ Same information in, same bytes out:
 - **Tuples**: a class with one member per position plus a list for the rest,
   written as a JSON array.
 
-## 8. My picks, open to change
+## 8. Versions
+
+Each document follows the version in its `$schema`. A `$ref` that leads into
+another document leads into that document's rules, for the types and for the
+checks. The version is in each class's `@JsonSchema`. A document without
+`$schema` gets the default given to the generator. The catalog marks it as
+assumed, and the recreated schema doesn't gain a `$schema`.
+
+Where the specifications leave room, this project does the following:
+
+- A part with an address and a `$schema` of its own switches version, in every
+  draft. Without a `$schema` it keeps the version around it.
+- `unevaluatedProperties` also counts what a referenced older document looked at.
+- `dependencies` keeps its meaning after 2019-09 replaced it.
+- A custom `$schema` whose meta-schema is among the documents takes that one's
+  version and vocabularies. An unknown one falls back to the default version.
+
+## 9. Picks, open to change
 
 | Choice | Pick | Alternative |
 |---|---|---|
-| Class style | plain mutable classes with getters and setters | immutable records |
+| Class style | mutable classes with getters and setters | records, behind a flag (next) |
 | Checking rules | on reading and on writing, each can be turned off | only when asked |
-| `format` | `String`, so no text changes on a round trip | `java.time`, `UUID`, `URI` as an option |
-| `integer` | `Long`; `Integer` if the bounds fit, `BigInteger` if they don't fit `Long` | always `BigInteger` |
+| `format` | `String`, so no text changes on a round trip | `java.time`, `UUID`, `URI` as an option (not built) |
+| `integer` | `Long`; `Integer` or `BigInteger` if the bounds say so | `BigInteger` with strict types |
 | `number` | `BigDecimal`, exact | `Double` |
-| `properties` without `type` | treated as an object | `Object`, since strictly any value is allowed |
 
-## 9. Costs to know about
+## 10. How it is tested
+
+- Every schema of the official JSON Schema Test Suite, in every version it
+  applies to: classes are generated and compiled, the schema comes back equal,
+  the recreated schema gives the suite's answer for every value, and every valid
+  value survives reading and writing.
+- Every value in the suite against every schema: whatever the checks accept must
+  fit the strict types and come out as it went in.
+- Shuffled keys, files and properties, compared byte for byte.
+- Left out of the suite: the optional tests that treat `format` and
+  `contentEncoding` as rules. They are descriptions here.
+
+## 11. Costs to know about
 
 - Adapters read a value into memory before binding it, because `oneOf` and
   `if` can't be decided from the first token. Very large documents pay for that.
 - The rules are checked by a validator of our own in `runtime`, with no
-  dependencies. It is tested against the official JSON Schema Test Suite (MIT
-  licence, so its files can be included with its notice).
-- `pattern` uses Java's regular expressions, which differ slightly from the
-  ECMAScript ones the specification asks for.
-- Draft 3 keywords are kept and recreated, but not checked.
+  dependencies.
+- `pattern` uses Java's regular expressions, translated from the ECMAScript ones
+  that the specification asks for. Rare constructs may differ.
+- Draft 3 isn't supported.

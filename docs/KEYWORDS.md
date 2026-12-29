@@ -32,27 +32,27 @@ in the recreated schema. The columns say what else happens.
 
 | Keyword | Drafts | Strategy | How |
 |---|---|---|---|
-| `type` (one) | all | Type | `string` `String`, `integer` `Long`, `number` `BigDecimal`, `boolean` `Boolean`, `array` `List` or a tuple class, `object` a class or `Map`. In draft 4, `1.0` is not an integer; from 6 on it is. |
+| `type` (one) | all | Type | `string` `String`, `integer` `Long` (or what the bounds call for), `number` `BigDecimal`, `boolean` `Boolean`, `array` `List` or a tuple class, `object` a class or `Map`. In draft 4, `1.0` is not an integer; from 6 on it is. |
 | `type` (several) | all | Type | `null` plus one other: that type, nullable. Otherwise a sealed interface with one record per type. |
 | `enum` | all | Type | A Java `enum`. Each constant holds its JSON value, so mixed types (`1`, `"high"`, `{}`) work. `null` in the list makes the member nullable. |
 | `const` | 6+ | Type + Runtime | The type of the value. A required `const` is filled in on a new object. |
 | `allOf` | all | Type + Runtime | One class with all properties, or a subclass when it is one `$ref` plus additions. |
-| `anyOf`, `oneOf` | all | Type + Runtime | Sealed interface, or merged optional members when the schema has its own properties. The first matching branch is bound; `oneOf` also fails if a second one matches. |
-| `not` | all | Runtime | |
-| `if` / `then` / `else` | 7+ | Type + Runtime | Properties inside them become optional members. The condition is checked. |
+| `anyOf`, `oneOf` | all | Type + Runtime | Sealed interface, or optional members when the schema has its own properties. The first matching branch is bound. `oneOf` also fails if a second one matches. |
+| `not` | all | Type + Runtime | Kinds of value that it rules out don't appear in the Java type. |
+| `if` / `then` / `else` | 7+ | Type + Runtime | Properties inside them become optional members, typed only as far as every outcome agrees. The condition is checked. |
 
 ## Objects
 
 | Keyword | Drafts | Strategy | How |
 |---|---|---|---|
-| `properties` | all | Type, Native | A member each. `@JsonProperty` holds the exact JSON name. |
+| `properties` | all | Type, Native | A member each, in the schema's order. `@JsonProperty` holds the exact JSON name. |
 | `required` | all | Runtime | Checked on reading and writing. `null` doesn't count as present unless the schema allows null. |
 | `additionalProperties` (schema or `true`) | all | Type, Native | A map with the schema's value type. |
 | `additionalProperties: false` | all | Type + Runtime | No map, unknown names are refused. In a class merged from `allOf`, the check still follows the letter of the rule. |
 | `patternProperties` | all | Type + Runtime | One typed map per pattern. |
 | `propertyNames` | 6+ | Runtime | |
 | `minProperties`, `maxProperties` | all | Runtime | |
-| `dependencies` | 4 to 7 | Type + Runtime | Properties in schema dependencies become optional members. |
+| `dependencies` | 4 to 7 | Type + Runtime | Properties in schema dependencies become optional members. Still honored in later drafts. |
 | `dependentRequired` | 19, 20 | Runtime | |
 | `dependentSchemas` | 19, 20 | Type + Runtime | As `dependencies`. |
 | `unevaluatedProperties` | 19, 20 | Runtime | Needs to know what every nested rule looked at, so only the validator can decide it. |
@@ -78,7 +78,7 @@ in the recreated schema. The columns say what else happens.
 |---|---|---|---|
 | `minLength`, `maxLength` | all | Runtime | Counted in characters (code points), as the specification says, not in Java `char`s. |
 | `pattern` | all | Runtime | Finds a match anywhere in the string. |
-| `format` | all | Metadata | `String`. A check and `java.time` types are options, since the later drafts call it an annotation. |
+| `format` | all | Metadata | `String`. The later drafts call it an annotation, so it isn't checked. `java.time` types could become an option. |
 | `contentEncoding`, `contentMediaType` | 7+ | Metadata | |
 | `contentSchema` | 19, 20 | Metadata | |
 | `minimum`, `maximum` | all | Type + Runtime | Bounds can narrow `Long` to `Integer`. |
