@@ -191,10 +191,11 @@ public final class Binder {
   /** The union that an option's schema is written in, or else the class itself. */
   private static Class<?> outermost(Class<?> type) {
     JsonSchema schema = SchemaCatalog.schemaOf(type);
+    Class<?> document = SchemaCatalog.documentClassOf(type);
     for (Class<?> parent : type.getInterfaces()) {
       Union union = parent.getAnnotation(Union.class);
       JsonSchema outer = parent.getAnnotation(JsonSchema.class);
-      if (union == null || outer == null || !outer.document().equals(schema.document())) {
+      if (union == null || outer == null || SchemaCatalog.documentClassOf(parent) != document) {
         continue;
       }
       for (Union.Branch branch : union.value()) {
@@ -811,6 +812,6 @@ public final class Binder {
 
   private static JsonException mismatch(Object json, Class<?> type, Spot at) {
     return new MisfitException(
-        at.place() + " is " + Json.typeName(json) + ", which doesn't fit " + type.getSimpleName());
+        at.place() + " is " + Validator.word(Json.typeName(json)) + ", which doesn't fit " + type.getSimpleName());
   }
 }

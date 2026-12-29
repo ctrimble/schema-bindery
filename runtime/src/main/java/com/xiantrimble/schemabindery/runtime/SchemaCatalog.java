@@ -3,6 +3,7 @@ package com.xiantrimble.schemabindery.runtime;
 import com.xiantrimble.schemabindery.annotation.Catalog;
 import com.xiantrimble.schemabindery.annotation.Draft;
 import com.xiantrimble.schemabindery.annotation.JsonSchema;
+import com.xiantrimble.schemabindery.annotation.SchemaDocument;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -23,6 +24,19 @@ public final class SchemaCatalog {
         }
       };
 
+  private static final ClassValue<Class<?>> DOCUMENTS =
+      new ClassValue<>() {
+        @Override
+        protected Class<?> computeValue(Class<?> type) {
+          for (Class<?> outer = type; outer != null; outer = outer.getEnclosingClass()) {
+            if (outer.isAnnotationPresent(SchemaDocument.class)) {
+              return outer;
+            }
+          }
+          throw new JsonException(type.getName() + " isn't in the class of a schema document");
+        }
+      };
+
   private final Map<String, Object> documents = new LinkedHashMap<>();
   private final SchemaStore store = new SchemaStore(Draft.DRAFT_2020_12);
   private final Validator validator;
@@ -32,8 +46,9 @@ public final class SchemaCatalog {
     if (catalog == null) {
       throw new JsonException(type.getName() + " isn't the catalog of a set of generated classes");
     }
-    for (Catalog.Document document : catalog.value()) {
-      Object schema = SchemaReader.read(document.type());
+    for (Class<?> each : catalog.value()) {
+      SchemaDocument document = documentOf(each);
+      Object schema = SchemaReader.read(document.root());
       documents.put(document.uri(), schema);
       store.add(document.uri(), schema, document.draft());
     }
@@ -47,7 +62,7 @@ public final class SchemaCatalog {
 
   /** The catalog that a generated class belongs to. */
   public static SchemaCatalog containing(Class<?> generated) {
-    return of(schemaOf(generated).catalog());
+    return of(documentOf(generated).catalog());
   }
 
   /** The documents by the address the generator was given. Treat them as read-only. */
@@ -62,13 +77,14 @@ public final class SchemaCatalog {
 
   /** The version of JSON Schema that a generated class's schema is written in. */
   public Draft draft(Class<?> generated) {
-    return schemaOf(generated).draft();
+    Draft[] own = schemaOf(generated).draft();
+    return own.length > 0 ? own[0] : documentOf(generated).draft();
   }
 
   /** Where a generated class's schema is in its document. */
   public SchemaStore.Location location(Class<?> generated) {
     JsonSchema schema = schemaOf(generated);
-    return store.at(schema.document(), schema.at());
+    return store.at(documentOf(generated).uri(), schema.at());
   }
 
   /** The documents as a store, for following references. */
@@ -79,6 +95,15 @@ public final class SchemaCatalog {
   /** Checks values against these schemas. */
   public Validator validator() {
     return validator;
+  }
+
+  /** The class around all the types of a document. */
+  static Class<?> documentClassOf(Class<?> generated) {
+    return DOCUMENTS.get(generated);
+  }
+
+  private static SchemaDocument documentOf(Class<?> generated) {
+    return documentClassOf(generated).getAnnotation(SchemaDocument.class);
   }
 
   static JsonSchema schemaOf(Class<?> generated) {

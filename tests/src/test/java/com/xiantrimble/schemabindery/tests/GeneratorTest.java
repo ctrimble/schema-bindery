@@ -33,7 +33,7 @@ class GeneratorTest {
         Json.normalize(Json.parse(schema)),
         Json.normalize(
             SchemaCatalog.of(classes.type("p.Schemas")).documents().get("thing.json")));
-    return classes.type("p.Thing");
+    return classes.type("p.ThingSchema$Thing");
   }
 
   private static void survives(String schema, String value) {
@@ -46,7 +46,7 @@ class GeneratorTest {
 
   private static String source(String schema) {
     return generate(schema).stream()
-        .filter(file -> file.path().equals("p/Thing.java"))
+        .filter(file -> file.path().equals("p/ThingSchema.java"))
         .findFirst()
         .orElseThrow()
         .content();

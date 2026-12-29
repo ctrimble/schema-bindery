@@ -21,6 +21,7 @@ import com.xiantrimble.schemabindery.annotation.Position;
 import com.xiantrimble.schemabindery.annotation.Presence;
 import com.xiantrimble.schemabindery.annotation.Property;
 import com.xiantrimble.schemabindery.annotation.RemainingItems;
+import com.xiantrimble.schemabindery.annotation.SchemaDocument;
 import com.xiantrimble.schemabindery.annotation.UnfitValues;
 import com.xiantrimble.schemabindery.annotation.Union;
 import com.xiantrimble.schemabindery.annotation.Value;
@@ -107,15 +108,66 @@ final class SourceWriter {
       }
     }
     linkUnions(keys);
-    List<GeneratedFile> files = new ArrayList<>();
+    Map<String, List<Key>> members = new HashMap<>();
     for (Key key : keys) {
       if (names.containerOf(key) == null) {
-        files.add(file(names.of(key).packageName(), type(key, true)));
+        members
+            .computeIfAbsent(key.schema().document().uri(), k -> new ArrayList<>())
+            .add(key);
       }
+    }
+    // The root first.
+    members
+        .values()
+        .forEach(
+            all -> all.sort(Comparator.comparing(key -> !key.schema().pointer().isEmpty() || key.part())));
+    List<GeneratedFile> files = new ArrayList<>();
+    for (SchemaStore.Document document : store.documents()) {
+      files.add(
+          file(names.of(document).packageName(), document(document, members.get(document.uri()))));
     }
     files.add(file(catalog.packageName(), catalogType()));
     files.sort(Comparator.comparing(GeneratedFile::path));
     return files;
+  }
+
+  /** The class around all the types of a document. */
+  private TypeSpec document(SchemaStore.Document document, List<Key> members) {
+    AnnotationSpec.Builder annotation =
+        AnnotationSpec.builder(SchemaDocument.class)
+            .addMember("uri", "$L", Metadata.literal(document.uri()))
+            .addMember("draft", "$T.$L", Draft.class, document.location().dialect().draft());
+    if (document.assumed()) {
+      annotation.addMember("assumed", "true");
+    }
+    annotation
+        .addMember("root", "$T.class", names.of(shapes.rootClass(document.location()).key()))
+        .addMember("catalog", "$T.class", catalog);
+    TypeSpec.Builder out =
+        TypeSpec.classBuilder(names.of(document))
+            .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
+            .addJavadoc("The types made from one schema document.\n")
+            .addAnnotation(annotation.build())
+            .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
+    // Inside the file these names mean the nested types, so nothing else may go by them.
+    Set<String> visible = new java.util.TreeSet<>();
+    Set<Key> seen = new HashSet<>();
+    for (Key key : members) {
+      visible.add(names.of(key).simpleName());
+      visibleNames(key, visible, seen);
+      out.addType(type(key, Set.of()));
+    }
+    return out.alwaysQualify(visible.toArray(String[]::new)).build();
+  }
+
+  /** The names of the types that a type has from the unions it implements. */
+  private void inheritedNames(Key key, Set<String> out, Set<Key> seen) {
+    for (Key union : interfaces.getOrDefault(key, Set.of())) {
+      if (seen.add(union)) {
+        nested.getOrDefault(union, List.of()).forEach(k -> out.add(names.of(k).simpleName()));
+        inheritedNames(union, out, seen);
+      }
+    }
   }
 
   /** The names of the types nested in a type, or inherited by it or by one of those. */
@@ -145,15 +197,7 @@ final class SourceWriter {
   private TypeSpec catalogType() {
     List<CodeBlock> documents = new ArrayList<>();
     for (SchemaStore.Document document : store.documents()) {
-      AnnotationSpec.Builder entry =
-          AnnotationSpec.builder(Catalog.Document.class)
-              .addMember("uri", "$L", Metadata.literal(document.uri()))
-              .addMember("type", "$T.class", names.of(shapes.rootClass(document.location()).key()))
-              .addMember("draft", "$T.$L", Draft.class, document.location().dialect().draft());
-      if (document.assumed()) {
-        entry.addMember("assumed", "true");
-      }
-      documents.add(CodeBlock.of("$L", entry.build()));
+      documents.add(CodeBlock.of("$T.class", names.of(document)));
     }
     return TypeSpec.classBuilder(catalog)
         .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
@@ -438,7 +482,20 @@ final class SourceWriter {
 
   // Types
 
-  private TypeSpec type(Key key, boolean top) {
+  /**
+   * Writes a type.
+   *
+   * @param around the names that the types around it inherit
+   */
+  private TypeSpec type(Key key, Set<String> around) {
+    Set<String> inherited = new HashSet<>(around);
+    inheritedNames(key, inherited, new HashSet<>());
+    Set<String> hidden = new HashSet<>(inherited);
+    nested.getOrDefault(key, List.of()).forEach(inner -> hidden.add(names.of(inner).simpleName()));
+    if (isRecord(key)) {
+      hidden.add("Builder");
+    }
+    names.enter(key, hidden);
     TypeSpec.Builder out =
         switch (key.form()) {
           case OBJECT -> isRecord(key) ? recordObject(key) : object(key);
@@ -449,7 +506,7 @@ final class SourceWriter {
           case WRAPPER -> isRecord(key) ? recordWrapper(key) : wrapper(key);
           case SHARED -> shared(key);
         };
-    out.addModifiers(Modifier.PUBLIC);
+    out.addModifiers(Modifier.PUBLIC, Modifier.STATIC);
     Set<Key> unions = interfaces.getOrDefault(key, Set.of());
     unions.stream()
         .map(names::of)
@@ -459,21 +516,14 @@ final class SourceWriter {
       // It can only be the item. The list has a record around it.
       out.addMethod(asList(names.of(key), CodeBlock.of("$T.of(this)", List.class)));
     }
-    if (top) {
-      // Inside the file these names mean the nested types, so nothing else may go by them.
-      Set<String> visible = new java.util.TreeSet<>();
-      visibleNames(key, visible, new HashSet<>());
-      out.alwaysQualify(visible.toArray(String[]::new));
-    } else {
-      out.addModifiers(Modifier.STATIC);
-    }
     if (!unions.isEmpty()
         && key.form() != Form.ENUM
         && key.form() != Form.TEXT
         && !isRecord(key)) {
       out.addModifiers(Modifier.NON_SEALED);
     }
-    nested.getOrDefault(key, List.of()).forEach(inner -> out.addType(type(inner, false)));
+    names.leave();
+    nested.getOrDefault(key, List.of()).forEach(inner -> out.addType(type(inner, inherited)));
     return out.build();
   }
 
@@ -489,12 +539,14 @@ final class SourceWriter {
 
   /** Starts a type with its documentation and the annotations that hold its schema. */
   private TypeSpec.Builder start(Key key, TypeSpec.Builder out) {
-    AnnotationSpec.Builder schema =
-        AnnotationSpec.builder(JsonSchema.class)
-            .addMember("catalog", "$T.class", catalog)
-            .addMember("document", "$L", Metadata.literal(key.schema().document().uri()))
-            .addMember("at", "$L", Metadata.literal(key.schema().pointer()))
-            .addMember("draft", "$T.$L", Draft.class, key.schema().dialect().draft());
+    AnnotationSpec.Builder schema = AnnotationSpec.builder(JsonSchema.class);
+    if (!key.schema().pointer().isEmpty()) {
+      schema.addMember("at", "$L", Metadata.literal(key.schema().pointer()));
+    }
+    Draft draft = key.schema().dialect().draft();
+    if (draft != key.schema().document().location().dialect().draft()) {
+      schema.addMember("draft", "$T.$L", Draft.class, draft);
+    }
     if (key.part()) {
       schema.addMember("part", "true");
     }
@@ -812,7 +864,7 @@ final class SourceWriter {
     }
     Key own = whole.get(member.schema());
     if (own != null) {
-      return List.of(Metadata.reference(names.of(own)));
+      return List.of(Metadata.reference(names.reference(own)));
     }
     return metadata.of(member.schema(), Set.of());
   }
@@ -1600,7 +1652,7 @@ final class SourceWriter {
           ClassName.get(Map.class), ClassName.get(String.class), typeName(map.value()));
     }
     if (type instanceof Generated generated) {
-      return names.of(generated.key());
+      return names.reference(generated.key());
     }
     return ClassName.get(Object.class);
   }

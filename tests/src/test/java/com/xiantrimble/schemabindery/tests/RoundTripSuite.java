@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.xiantrimble.schemabindery.annotation.Catalog;
 import com.xiantrimble.schemabindery.annotation.Position;
 import com.xiantrimble.schemabindery.annotation.Property;
+import com.xiantrimble.schemabindery.annotation.SchemaDocument;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
@@ -70,10 +71,10 @@ abstract class RoundTripSuite {
     Map<String, String> roots = new LinkedHashMap<>();
     for (GeneratedFile file : files) {
       Matcher root =
-          Pattern.compile("uri = \"schema\\.json\",.*?type = ([\\w.]+)\\.class", Pattern.DOTALL)
+          Pattern.compile("uri = \"schema\\.json\",.*?root = ([\\w.]+)\\.class", Pattern.DOTALL)
               .matcher(file.content());
-      if (file.path().endsWith("/Schemas.java") && root.find()) {
-        roots.put(file.path().replace("/Schemas.java", ""), root.group(1));
+      if (root.find()) {
+        roots.put(file.path().replaceFirst("/[^/]*$", ""), root.group(1));
       }
     }
     roots.forEach(
@@ -139,10 +140,11 @@ abstract class RoundTripSuite {
   }
 
   private Class<?> root(String packageName) {
-    for (Catalog.Document document :
+    for (Class<?> each :
         compiled.type(packageName + ".Schemas").getAnnotation(Catalog.class).value()) {
+      SchemaDocument document = each.getAnnotation(SchemaDocument.class);
       if (document.uri().equals("schema.json")) {
-        return document.type();
+        return document.root();
       }
     }
     throw new AssertionError();

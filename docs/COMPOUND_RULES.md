@@ -105,7 +105,8 @@ relation to the schema it builds on:
 - in 26 schemas because it describes an inherited property again,
 - in 21 because it builds on several schemas, and Java has one superclass,
 - in 5 because it builds on a union,
-- in 4 because it builds on its own definition, and a class can't extend one nested in it.
+- in 4 because it builds on its own definition, and a class can't extend one nested in it (the
+  definitions have since moved beside the root).
 
 It is also fragile. Adding a second reference, or describing one inherited property, turns
 `extends` into copies and breaks code that relied on it.

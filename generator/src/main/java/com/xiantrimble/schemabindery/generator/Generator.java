@@ -1,6 +1,5 @@
 package com.xiantrimble.schemabindery.generator;
 
-import com.palantir.javapoet.ClassName;
 import com.xiantrimble.schemabindery.annotation.Draft;
 import com.xiantrimble.schemabindery.generator.JavaType.Form;
 import com.xiantrimble.schemabindery.generator.JavaType.Generated;
@@ -82,13 +81,20 @@ public final class Generator {
     Map<Key, Object> plans = plan(store, shapes);
     Names names =
         new Names(
-            options.basePackage(), plans.keySet(), (at, pointer) -> option(store, shapes, at, pointer));
+            options.basePackage(),
+            store.documents(),
+            plans.keySet(),
+            (at, pointer) -> option(store, shapes, at, pointer));
     Map<Location, Key> whole = new LinkedHashMap<>();
     plans.keySet().stream().filter(key -> !key.part()).forEach(key -> whole.put(key.schema(), key));
-    Map<String, ClassName> byPlace = new LinkedHashMap<>();
-    whole.forEach((location, key) -> byPlace.put(location.toString(), names.of(key)));
+    Map<String, Key> byPlace = new LinkedHashMap<>();
+    whole.forEach((location, key) -> byPlace.put(location.toString(), key));
     Metadata metadata =
-        new Metadata((at, pointer) -> byPlace.get(at.document().uri() + "#" + pointer));
+        new Metadata(
+            (at, pointer) -> {
+              Key key = byPlace.get(at.document().uri() + "#" + pointer);
+              return key == null ? null : names.reference(key);
+            });
     return new SourceWriter(options, store, shapes, plans, names, metadata).write();
   }
 

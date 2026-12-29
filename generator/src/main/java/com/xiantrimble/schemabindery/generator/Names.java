@@ -4,12 +4,15 @@ import com.palantir.javapoet.ClassName;
 import com.xiantrimble.schemabindery.generator.JavaType.Form;
 import com.xiantrimble.schemabindery.generator.JavaType.Key;
 import com.xiantrimble.schemabindery.runtime.Dialect;
+import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -34,37 +37,49 @@ final class Names {
   private final Map<Key, ClassName> names = new HashMap<>();
   private final Map<Key, Key> containers = new HashMap<>();
 
+  /** The types side by side in the class of a document, by its address. */
+  private final Map<String, List<Key>> members = new HashMap<>();
+
+  private final Map<String, ClassName> outers = new HashMap<>();
+  private final Map<String, String> roots = new HashMap<>();
+
+  private record Scope(ClassName type, Set<String> hidden) {}
+
+  private final Deque<Scope> writing = new ArrayDeque<>();
+
   /** Finds a word for the alternative at a pointer, or {@code null}. */
   private final BiFunction<Location, String, String> options;
 
-  Names(String basePackage, Collection<Key> keys, BiFunction<Location, String, String> options) {
+  Names(
+      String basePackage,
+      Collection<SchemaStore.Document> documents,
+      Collection<Key> keys,
+      BiFunction<Location, String, String> options) {
     this.options = options;
     this.basePackage = basePackage;
     Map<String, Key> whole = new HashMap<>();
-    List<Key> roots = new ArrayList<>();
     for (Key key : keys) {
       if (!key.part()) {
         whole.put(key.schema().toString(), key);
       }
-      if (isRoot(key)) {
-        roots.add(key);
-      }
     }
-    nameRoots(roots);
-    // Outer types first, since a nested type's name must differ from theirs.
     Map<Key, List<Key>> nested = new HashMap<>();
     for (Key key : keys) {
-      if (!isRoot(key)) {
-        Key container = container(key, whole);
+      Key container = container(key, whole);
+      if (container == null) {
+        members.computeIfAbsent(key.schema().document().uri(), k -> new ArrayList<>()).add(key);
+      } else {
         containers.put(key, container);
         nested.computeIfAbsent(container, k -> new ArrayList<>()).add(key);
       }
     }
-    roots.forEach(root -> nameNested(root, nested));
-  }
-
-  private static boolean isRoot(Key key) {
-    return key.schema().pointer().isEmpty() && (!key.part() || key.form() == Form.SHARED);
+    nameDocuments(documents);
+    // Outer types first, since a nested type's name must differ from theirs.
+    for (SchemaStore.Document document : documents) {
+      List<Key> inside = members.getOrDefault(document.uri(), List.of());
+      nameAll(outers.get(document.uri()), null, inside);
+      inside.forEach(key -> nameNested(key, nested));
+    }
   }
 
   ClassName of(Key key) {
@@ -75,54 +90,143 @@ final class Names {
     return name;
   }
 
+  /**
+   * The name to write for a type inside another one. JavaPoet knows which names mean something else
+   * there, except for those that the header of a record sees or that come from a supertype. Such a
+   * type gets its whole name, from the class of the document on.
+   */
+  ClassName reference(Key key) {
+    ClassName name = of(key);
+    if (writing.isEmpty()) {
+      return name;
+    }
+    Scope scope = writing.element();
+    if (!scope.hidden.contains(name.simpleName())
+        || name.enclosingClassName().equals(scope.type)
+        || !name.topLevelClassName().equals(scope.type.topLevelClassName())) {
+      return name;
+    }
+    List<String> all = name.simpleNames();
+    return ClassName.get("", all.get(0), all.subList(1, all.size()).toArray(String[]::new));
+  }
+
+  /** Starts writing a type in which some simple names don't mean what they mean around it. */
+  void enter(Key key, Set<String> hidden) {
+    writing.push(new Scope(of(key), hidden));
+  }
+
+  void leave() {
+    writing.pop();
+  }
+
+  /** The class around the types of a document. */
+  ClassName of(SchemaStore.Document document) {
+    return outers.get(document.uri());
+  }
+
+  /** The type that a type is written inside, or {@code null} if that is the document's class. */
   Key containerOf(Key key) {
     return containers.get(key);
   }
 
+  /**
+   * The type around a type. Those of the root and the definitions have none, so that they are side
+   * by side. That lets each of them build on any other.
+   */
   private static Key container(Key key, Map<String, Key> whole) {
     if (key.part() && key.form() != Form.SHARED) {
       return whole.get(key.schema().toString());
     }
-    String pointer = key.schema().pointer();
+    String all = key.schema().pointer();
+    String pointer = all;
     while (!pointer.isEmpty()) {
       pointer = pointer.substring(0, pointer.lastIndexOf('/'));
       Key outer = whole.get(key.schema().document().uri() + "#" + pointer);
       if (outer != null) {
-        return outer;
+        return isDefinition(outer.schema().schema(), all.substring(pointer.length() + 1))
+            ? null
+            : outer;
       }
+    }
+    if (all.isEmpty()) {
+      return null;
     }
     throw new IllegalStateException("No class for the document around " + key);
   }
 
+  /** Keywords that put a schema to use where it is written. */
+  private static final Set<String> INLINE =
+      Set.of(
+          "properties", "patternProperties", "additionalProperties", "unevaluatedProperties",
+          "propertyNames", "items", "prefixItems", "additionalItems", "unevaluatedItems", "contains",
+          "oneOf", "anyOf", "allOf", "not", "if", "then", "else", "dependentSchemas", "dependencies",
+          "contentSchema");
+
+  /** Whether the way from a schema to one inside it leads through a place that only holds schemas. */
+  private static boolean isDefinition(Object from, String way) {
+    Object value = from;
+    String[] tokens = way.split("/", -1);
+    for (int i = 0; i < tokens.length; i++) {
+      String keyword = unescape(tokens[i]);
+      if (!INLINE.contains(keyword)) {
+        return true;
+      }
+      value = value instanceof Map<?, ?> map ? map.get(keyword) : null;
+      if (i + 1 < tokens.length && hasStep(keyword, value)) {
+        String step = unescape(tokens[++i]);
+        value =
+            value instanceof List<?> list
+                ? list.get(Integer.parseInt(step))
+                : ((Map<?, ?>) value).get(step);
+      }
+    }
+    return false;
+  }
+
+  /** Whether a keyword's value holds several schemas, so that the next step picks one. */
+  private static boolean hasStep(String keyword, Object value) {
+    return value instanceof List
+        || value instanceof Map
+            && Set.of("properties", "$defs", "definitions", "patternProperties",
+                    "dependentSchemas", "dependencies").contains(keyword);
+  }
+
   // Documents
 
-  private void nameRoots(List<Key> roots) {
-    Map<String, List<Key>> groups = new TreeMap<>();
-    Map<Key, String> packages = new HashMap<>();
-    Map<Key, String> raw = new HashMap<>();
-    for (Key key : roots) {
-      String uri = key.schema().document().uri();
+  /**
+   * Names the class around each document's types after the file: {@code order.json} gives {@code
+   * OrderSchema}, with {@code Order} inside.
+   */
+  private void nameDocuments(Collection<SchemaStore.Document> documents) {
+    Map<String, List<String>> groups = new TreeMap<>();
+    Map<String, ClassName> plain = new HashMap<>();
+    for (SchemaStore.Document document : documents) {
+      String uri = document.uri();
       boolean absolute = uri.matches("^[A-Za-z][A-Za-z0-9+.-]*:.*");
       String path = uri.replaceFirst("[?#].*$", "").replaceFirst("/$", "");
       String file = path.substring(path.lastIndexOf('/') + 1);
       String folder = absolute || path.indexOf('/') < 0 ? "" : path.substring(0, path.lastIndexOf('/'));
-      String plain = file.replaceFirst("(?i)(\\.schema|\\.jsonschema)?\\.(json|jsonschema)$", "");
-      plain += key.form() == Form.SHARED ? "-like" : "";
-      raw.put(key, plain);
-      packages.put(key, packageName(folder));
+      String name =
+          typeName(file.replaceFirst("(?i)(\\.schema|\\.jsonschema)?\\.(json|jsonschema)$", ""));
+      if (name.endsWith("Schema") && name.length() > "Schema".length()) {
+        // The class around it says so.
+        name = name.substring(0, name.length() - "Schema".length());
+      }
+      roots.put(uri, clear(name));
+      ClassName outer = ClassName.get(packageName(folder), name + "Schema");
+      plain.put(uri, outer);
       groups
-          .computeIfAbsent(
-              (packages.get(key) + "." + clear(typeName(plain))).toLowerCase(Locale.ROOT),
-              k -> new ArrayList<>())
-          .add(key);
+          .computeIfAbsent(outer.toString().toLowerCase(Locale.ROOT), k -> new ArrayList<>())
+          .add(uri);
     }
-    for (List<Key> group : groups.values()) {
-      for (Key key : group) {
-        String name = clear(typeName(raw.get(key)));
-        if (group.size() > 1) {
-          name += "_" + hash(key.schema().document().uri());
-        }
-        names.put(key, ClassName.get(packages.get(key), name));
+    for (List<String> group : groups.values()) {
+      for (String uri : group) {
+        ClassName outer = plain.get(uri);
+        outers.put(
+            uri,
+            group.size() == 1
+                ? outer
+                : ClassName.get(outer.packageName(), outer.simpleName() + "_" + hash(uri)));
       }
     }
   }
@@ -142,16 +246,9 @@ final class Names {
     return out.toString();
   }
 
-  /** Where the class that lists the documents goes. */
+  /** Where the class that lists the documents goes. No document's class ends like that. */
   ClassName catalog() {
-    ClassName name = ClassName.get(basePackage, "Schemas");
-    for (ClassName taken : names.values()) {
-      if (taken.packageName().equals(basePackage)
-          && taken.simpleNames().get(0).equalsIgnoreCase("Schemas")) {
-        return ClassName.get(basePackage, "SchemaDocuments");
-      }
-    }
-    return name;
+    return ClassName.get(basePackage, "Schemas");
   }
 
   // Nested types
@@ -165,14 +262,19 @@ final class Names {
 
   private void nameNested(Key container, Map<Key, List<Key>> nested) {
     List<Key> keys = nested.getOrDefault(container, List.of());
-    ClassName outer = names.get(container);
+    nameAll(names.get(container), container, keys);
+    keys.forEach(key -> nameNested(key, nested));
+  }
+
+  /** Names the types inside another one, or inside a document's class if there is no container. */
+  private void nameAll(ClassName outer, Key container, List<Key> keys) {
     Set<String> outerNames = new HashSet<>();
     outer.simpleNames().forEach(name -> outerNames.add(name.toLowerCase(Locale.ROOT)));
     List<Candidate> candidates = new ArrayList<>();
     for (Key key : keys) {
       Candidate candidate = candidate(container, key);
       if (outerNames.contains(candidate.name.toLowerCase(Locale.ROOT))) {
-        String longer = outer.simpleName() + candidate.name;
+        String longer = longer(outer, container, candidate.name);
         candidate = new Candidate(key, longer, null, candidate.rank, false);
       }
       candidates.add(candidate);
@@ -191,7 +293,7 @@ final class Names {
     List<Candidate> renamed = new ArrayList<>();
     for (Candidate c : candidates) {
       if (!settled.get(c.key).equals(c.name)) {
-        String longer = c.longer != null ? c.longer : outer.simpleName() + c.name;
+        String longer = c.longer != null ? c.longer : longer(outer, container, c.name);
         renamed.add(new Candidate(c.key, longer, null, 0, true));
       }
     }
@@ -205,7 +307,10 @@ final class Names {
       }
     }
     settled.forEach((key, name) -> names.put(key, outer.nestedClass(name)));
-    keys.forEach(key -> nameNested(key, nested));
+  }
+
+  private static String longer(ClassName outer, Key container, String name) {
+    return container == null ? name + "Definition" : outer.simpleName() + name;
   }
 
   private Candidate candidate(Key container, Key key) {
@@ -217,24 +322,26 @@ final class Names {
     if (key.part()) {
       return new Candidate(key, key.form() == Form.TUPLE ? "OfTuple" : "OfObject", null, 0, true);
     }
+    if (key.schema().pointer().isEmpty()) {
+      return new Candidate(key, roots.get(key.schema().document().uri()), null, -1, true);
+    }
     // Reads the way from the container to the schema and names each step.
     StringBuilder name = new StringBuilder();
     // The same without the conditions on the way to a property.
     StringBuilder brief = new StringBuilder();
-    Object value = container.schema().schema();
+    Location from =
+        container == null ? key.schema().document().location() : container.schema();
+    Object value = from.schema();
     int rank = 2;
     boolean exact = false;
     String[] tokens =
-        key.schema().pointer().substring(container.schema().pointer().length() + 1).split("/", -1);
+        key.schema().pointer().substring(from.pointer().length() + 1).split("/", -1);
+    // Where the name of the innermost definition starts.
+    int definition = 0;
     for (int i = 0; i < tokens.length; i++) {
       String keyword = unescape(tokens[i]);
       Object inner = value instanceof Map<?, ?> map ? map.get(keyword) : null;
-      boolean hasStep =
-          i + 1 < tokens.length
-              && (inner instanceof List
-                  || inner instanceof Map
-                      && Set.of("properties", "$defs", "definitions", "patternProperties",
-                              "dependentSchemas", "dependencies").contains(keyword));
+      boolean hasStep = i + 1 < tokens.length && hasStep(keyword, inner);
       String step = hasStep ? unescape(tokens[++i]) : null;
       if (inner instanceof List<?> list) {
         inner = step == null ? null : list.get(Integer.parseInt(step));
@@ -246,6 +353,9 @@ final class Names {
       int before = name.length();
       switch (keyword) {
         case "properties", "$defs", "definitions" -> {
+          if (container == null && !keyword.equals("properties")) {
+            definition = before;
+          }
           name.append(typeName(step));
           if (i == 1 || tokens.length == 2) {
             rank = keyword.equals("properties") ? 1 : 0;
@@ -262,7 +372,7 @@ final class Names {
                     : "Item" + (step == null ? "" : Integer.parseInt(step) + 1));
         case "oneOf", "anyOf" -> {
           String at =
-              container.schema().pointer()
+              from.pointer()
                   + "/"
                   + String.join("/", Arrays.copyOf(tokens, i + 1));
           String word = title != null ? title : options.apply(key.schema(), at);
@@ -283,6 +393,9 @@ final class Names {
       value = inner;
     }
     String whole = clear(name.toString());
+    if (definition > 0) {
+      return new Candidate(key, clear(name.substring(definition)), whole, 3, false);
+    }
     return tokens.length > 2
             && tokens[tokens.length - 2].equals("properties")
             && brief.length() < name.length()

@@ -32,8 +32,8 @@ class MainTest {
               "--package", "com.example", "--output", out.toString(), folder.resolve("in").toString()
             }));
     assertTrue(
-        Files.readString(out.resolve("com/example/Thing.java")).contains("private Part part;"));
-    assertTrue(Files.exists(out.resolve("com/example/parts/Part.java")));
+        Files.readString(out.resolve("com/example/ThingSchema.java")).contains("private PartSchema.Part part;"));
+    assertTrue(Files.exists(out.resolve("com/example/parts/PartSchema.java")));
     assertTrue(Files.exists(out.resolve("com/example/Schemas.java")));
   }
 
@@ -63,7 +63,7 @@ class MainTest {
       assertEquals(1, Main.run(new String[] {"--fail-on-conflict", args[0], args[1], args[2], args[3], args[4]}));
       assertFalse(Files.exists(out));
       assertEquals(0, Main.run(args));
-      assertTrue(Files.exists(out.resolve("p/A.java")));
+      assertTrue(Files.exists(out.resolve("p/ASchema.java")));
     } finally {
       System.setErr(before);
     }
@@ -86,7 +86,7 @@ class MainTest {
             new String[] {
               "--package", "p", "--validation", "--output", with.toString(), folder.toString()
             }));
-    assertFalse(Files.readString(without.resolve("p/A.java")).contains("validation"));
-    assertTrue(Files.readString(with.resolve("p/A.java")).contains("@MatchesSchema"));
+    assertFalse(Files.readString(without.resolve("p/ASchema.java")).contains("validation"));
+    assertTrue(Files.readString(with.resolve("p/ASchema.java")).contains("@MatchesSchema"));
   }
 }

@@ -20,6 +20,10 @@ mvn install
 mvn -q -pl generator exec:java -Dexec.args="--package com.example.shop --output out tests/src/test/resources/shop"
 ```
 
+Each document becomes one file: `order.schema.json` gives `OrderSchema`, with `Order` and a class for
+every definition inside it. Types written in place, such as an enum on one property, are inside the
+class they belong to.
+
 `--draft 7` sets the version of documents that don't name one with `$schema`. `--strict-types` picks
 only types that fit every value a schema allows. `--style records` gives records with builders instead
 of mutable classes. `--no-jackson` leaves Jackson's annotations out.
@@ -34,7 +38,7 @@ error.
 JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule()).build();   // Jackson 3
 ObjectMapper mapper = new ObjectMapper().registerModule(new SchemaModule());      // Jackson 2
 
-Order order = mapper.readValue(json, Order.class);
+Order order = mapper.readValue(json, Order.class);                                // OrderSchema.Order
 String text = mapper.writeValueAsString(order);
 ```
 

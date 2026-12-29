@@ -15,13 +15,13 @@ class MutableJacksonTest extends JacksonTests {
 
   @Override
   Object emptyOrder() throws Exception {
-    return type("shop.Order").getDeclaredConstructor().newInstance();
+    return type("shop.OrderSchema$Order").getDeclaredConstructor().newInstance();
   }
 
   @Test
   void aNullIsNotTheSameAsNothing() throws Exception {
     for (Mapper mapper : mappers().values()) {
-      Object order = mapper.read(ORDER, type("shop.Order"));
+      Object order = mapper.read(ORDER, type("shop.OrderSchema$Order"));
       assertNull(get(order, "note"));
       assertTrue((Boolean) call(order, "hasNote"));
       call(order, "unsetNote");
@@ -32,7 +32,7 @@ class MutableJacksonTest extends JacksonTests {
 
   @Test
   void aNewObjectStartsWithItsFixedValues() throws Exception {
-    Object card = type("shop.Order$Card").getDeclaredConstructor().newInstance();
+    Object card = type("shop.OrderSchema$Card").getDeclaredConstructor().newInstance();
     assertEquals("card", get(card, "kind"));
   }
 }

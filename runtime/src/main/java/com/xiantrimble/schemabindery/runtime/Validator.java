@@ -774,7 +774,8 @@ public final class Validator {
         || wholeDecimals && decimal.stripTrailingZeros().scale() <= 0;
   }
 
-  private static String word(String type) {
+  /** A JSON type with its article. */
+  static String word(String type) {
     return switch (type) {
       case "null" -> "null";
       case "integer", "array", "object" -> "an " + type;

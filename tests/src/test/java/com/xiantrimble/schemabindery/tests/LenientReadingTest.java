@@ -30,7 +30,7 @@ class LenientReadingTest {
 
   private static Class<?> type(String schema, Options options) {
     return Compiled.compile(new Generator(options).add("thing.json", schema).generate())
-        .type("p.Thing");
+        .type("p.ThingSchema$Thing");
   }
 
   private static Class<?> type(String schema, Style style) {
