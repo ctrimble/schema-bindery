@@ -1,0 +1,53 @@
+---
+title: Basic types and numbers
+description: What each JSON type becomes, and how the bounds on a number change it.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+## One type
+
+| In the schema | In Java |
+|---|---|
+| `string` | `String` |
+| `integer` | `Long`, or what its bounds ask for |
+| `number` | `BigDecimal` |
+| `boolean` | `Boolean` |
+| `array` | `List`, or [a class for a tuple](/mappings/arrays-and-tuples/#tuples) |
+| `object` | [a class](/mappings/objects/), or a `Map` |
+| no type | `Object` |
+
+<Example name="basic-types" />
+
+A `number` is a `BigDecimal` so that it is written exactly as it was read. In draft 4, `1.0` isn't an
+integer. Since draft 6 it is.
+
+## Bounds on numbers
+
+`minimum` and `maximum` can change the type of an `integer`. If every allowed value fits an
+`Integer`, that is the type. If some don't fit a `Long`, it is a `BigInteger`. All the bounds are
+checked, and `multipleOf` uses exact decimals.
+
+<Example name="number-bounds" />
+
+In draft 4, `exclusiveMinimum` and `exclusiveMaximum` are `true` or `false` and change the meaning of
+`minimum` and `maximum`. Later drafts give them a number of their own. Both forms are understood and
+kept as they were written.
+
+## Something or null
+
+`null` beside one other type gives that type. [Classes and records](/start/classes-and-records/#absent-or-null)
+shows how to tell a `null` from a property that isn't there.
+
+<Example name="nullable" />
+
+## Several types
+
+Anything else with several types is a sealed interface with a small record for each type.
+`of` makes one, and `instanceof` or a `switch` takes it apart.
+
+<Example name="several-types" />
+
+<Use name="several-types" />

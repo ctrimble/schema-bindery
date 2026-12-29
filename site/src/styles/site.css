@@ -1,0 +1,444 @@
+/* Book cloth, paper and red thread. */
+:root {
+  --cloth: #22304f;
+  --cloth-deep: #18233d;
+  --thread: #ff6276;
+  --sheet: #171d2c;
+  --sheet-ink: #e4e8f2;
+  --sheet-quiet: #97a3bf;
+  --sheet-mark: rgb(255 98 118 / 0.16);
+  --good: #7fd1a2;
+  --bad: #ff8f9d;
+
+  --sl-font: 'IBM Plex Sans';
+  --sl-font-mono: 'IBM Plex Mono';
+  --sl-line-height: 1.65;
+  --sl-text-h1: 2.5rem;
+  --sl-text-h2: 1.75rem;
+
+  --sl-color-accent-low: #43131f;
+  --sl-color-accent: #d6334b;
+  --sl-color-accent-high: #ffb4be;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #eceff6;
+  --sl-color-gray-2: #c5cbda;
+  --sl-color-gray-3: #98a1b7;
+  --sl-color-gray-4: #566079;
+  --sl-color-gray-5: #333c52;
+  --sl-color-gray-6: #1c2335;
+  --sl-color-black: #111623;
+}
+
+:root[data-theme='light'] {
+  --sheet: #ffffff;
+  --sheet-ink: #1a2133;
+  --sheet-quiet: #5d6780;
+  --sheet-mark: rgb(200 25 55 / 0.1);
+  --good: #17683c;
+  --bad: #a90f2c;
+
+  --sl-color-accent-low: #fbe0e4;
+  --sl-color-accent: #b0142f;
+  --sl-color-accent-high: #610b1b;
+  --sl-color-white: #161c2c;
+  --sl-color-gray-1: #232b40;
+  --sl-color-gray-2: #343d54;
+  --sl-color-gray-3: #525c75;
+  --sl-color-gray-4: #838ca3;
+  --sl-color-gray-5: #c3c9d6;
+  --sl-color-gray-6: #eceef3;
+  --sl-color-gray-7: #f5f6f9;
+  --sl-color-black: #ffffff;
+}
+
+.site-title,
+h1,
+.sl-markdown-content :is(h2, h3) {
+  font-family: 'Zilla Slab', Rockwell, Georgia, serif;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.site-title {
+  font-size: 1.4rem;
+}
+
+/* The sidebar: beside the page wherever both fit. From 50rem it is always there. From 36rem to 50rem
+   the menu button opens it beside the page. Below that the menu fills the screen under the header. */
+@media (max-width: 71.99rem) {
+  :root {
+    --sl-sidebar-width: 15rem;
+  }
+}
+
+@media (min-width: 36rem) and (max-width: 49.99rem) {
+  #starlight__sidebar {
+    inset-inline-end: auto;
+    width: var(--sl-sidebar-width);
+    margin: 0;
+    border-inline-end: 1px solid var(--sl-color-hairline-shade);
+    background-color: var(--sl-color-bg-sidebar);
+  }
+
+  html:has(#starlight__sidebar:popover-open) {
+    --sl-content-inline-start: var(--sl-sidebar-width);
+  }
+
+  body:has(#starlight__sidebar:popover-open) {
+    overflow: auto;
+  }
+}
+
+.main-frame {
+  min-width: 0;
+}
+
+/* Pages without contents at the side give their width to the examples. */
+@media (min-width: 50rem) {
+  html[data-has-sidebar]:not([data-has-toc]) {
+    --sl-content-width: 74rem;
+  }
+}
+
+.sl-markdown-content > :is(p, ul, ol, h2, h3, table, aside, .sl-steps, .use, .expressive-code) {
+  max-width: 48rem;
+}
+
+.lead {
+  max-width: 44rem;
+  margin-top: 0.75rem;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-lg);
+  line-height: 1.5;
+}
+
+.sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin-top: 1rem;
+}
+
+.sections a {
+  padding-block: 0.5rem;
+  color: var(--sl-color-text-accent);
+  font-size: var(--sl-text-sm);
+}
+
+.license-line {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--sl-color-hairline-light);
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+}
+
+/* Examples */
+
+.example {
+  container-type: inline-size;
+  margin-block: 1.5rem 2.5rem;
+}
+
+.example .side {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+}
+
+.example .expressive-code + .expressive-code {
+  margin-top: 1rem;
+}
+
+.example .schema .expressive-code {
+  margin-top: 1rem;
+}
+
+@container (min-width: 56rem) {
+  .example .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .example .side {
+    height: 2.25rem;
+  }
+
+  .example .java {
+    margin-top: 0;
+  }
+}
+
+.example .more {
+  margin-top: 0.75rem;
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+}
+
+.prints {
+  margin-top: 1rem;
+  font-size: var(--sl-text-sm);
+}
+
+.values {
+  max-width: 60rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--sl-color-hairline-light);
+  list-style: none;
+}
+
+.values li {
+  padding-block: 0.7rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+
+.values li > code {
+  color: var(--sl-color-white);
+  font-family: var(--__sl-font-mono);
+  font-size: var(--sl-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.values p {
+  margin: 0.2rem 0 0;
+  font-size: var(--sl-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.values p code {
+  font-family: var(--__sl-font-mono);
+}
+
+.fits p {
+  color: var(--good);
+}
+
+.broken p,
+.unreadable p {
+  color: var(--bad);
+}
+
+/* The table of keywords */
+
+.keywords {
+  container-type: inline-size;
+}
+
+.keywords table {
+  display: table;
+  width: 100%;
+  max-width: 68rem;
+}
+
+.keywords td {
+  vertical-align: top;
+}
+
+.keywords td:first-child,
+.keywords td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.keywords h2 {
+  margin-top: 2.5rem;
+}
+
+.drafts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drafts li {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.2rem;
+  color: var(--sl-color-gray-1);
+  font-size: var(--sl-text-xs);
+  line-height: 1.4;
+}
+
+.drafts .replaced {
+  border-style: dashed;
+  color: var(--sl-color-gray-3);
+}
+
+@container (max-width: 46rem) {
+  .keywords table,
+  .keywords tbody {
+    display: block;
+  }
+
+  .keywords thead {
+    display: none;
+  }
+
+  .keywords tr {
+    display: grid;
+    gap: 0.35rem;
+    padding-block: 0.9rem;
+    border-bottom: 1px solid var(--sl-color-hairline-light);
+  }
+
+  .keywords .stack td {
+    display: block;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The home page */
+
+html:not([data-has-sidebar]) main {
+  overflow-x: clip;
+}
+
+.cloth {
+  margin-inline: calc(50% - 50vw);
+  margin-top: -1.5rem;
+  padding: clamp(2rem, 6vw, 4.5rem) max(1rem, calc(50vw - 38rem)) clamp(2.5rem, 6vw, 4.5rem);
+  background: var(--cloth);
+  color: #fff;
+}
+
+.pitch {
+  max-width: 44rem;
+}
+
+.pitch h1 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(2.25rem, 1.5rem + 3.5vw, 3.5rem);
+  line-height: 1.05;
+}
+
+.pitch p {
+  margin: 1.1rem 0 0;
+  color: #dfe5f3;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+
+.pitch .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-top: 1.5rem;
+}
+
+.pitch .actions a {
+  padding: 0.65rem 1.25rem;
+  border: 1px solid #8e9cbf;
+  border-radius: 0.25rem;
+  color: #fff;
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+.pitch .actions a:hover {
+  border-color: #fff;
+}
+
+.pitch .actions .primary {
+  border-color: #fff;
+  background: #fff;
+  color: var(--cloth-deep);
+  font-weight: 600;
+}
+
+.pitch .license {
+  font-size: 0.9375rem;
+}
+
+red-threads {
+  position: relative;
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 2.5rem;
+}
+
+red-threads svg {
+  display: none;
+}
+
+.sheet {
+  min-width: 0;
+  margin: 0;
+  border-radius: 0.25rem;
+  background: var(--sheet);
+  color: var(--sheet-ink);
+  box-shadow: 0 1rem 2rem -1rem rgb(0 0 0 / 0.6);
+}
+
+.sheet figcaption {
+  padding: 0.7rem 1.25rem 0;
+  color: var(--sheet-quiet);
+  font-size: 0.875rem;
+}
+
+.sheet pre {
+  margin: 0;
+  padding: 0.6rem 1.25rem 1.1rem;
+  overflow-x: auto;
+}
+
+.sheet code {
+  font-family: var(--__sl-font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+
+.sheet .marked .words {
+  background: linear-gradient(var(--sheet-mark), var(--sheet-mark));
+}
+
+.sheet :is(.key, .word) {
+  font-weight: 600;
+}
+
+.sheet :is(.text, .number) {
+  color: var(--bad);
+}
+
+.sheet .comment {
+  color: var(--sheet-quiet);
+}
+
+@media (min-width: 60rem) {
+  red-threads {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 6rem;
+    align-items: start;
+  }
+
+  red-threads svg {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  red-threads path {
+    fill: none;
+    stroke: var(--thread);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+
+  red-threads circle {
+    fill: var(--thread);
+  }
+}

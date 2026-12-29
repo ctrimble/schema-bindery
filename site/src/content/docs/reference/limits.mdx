@@ -1,0 +1,44 @@
+---
+title: Limits
+description: What isn't supported yet, and what to know before you rely on it.
+tableOfContents: false
+---
+
+## Not supported
+
+- **Draft 3 and earlier.**
+- **Other JSON libraries than Jackson 2 and 3.** Gson and JSON-B are planned.
+- **Java types for formats.** A `date` is a `String`, not a `LocalDate`.
+- **Downloading.** Every document that a reference leads to has to be among the input files.
+- **Keys that appear twice** in one JSON object. Such a file is refused, since JSON readers disagree
+  about what it means.
+
+## Weaker in Java than in the schema
+
+These rules are all checked, but the Java type can't show them:
+
+- Whether a property is required.
+- Which properties go together, or depend on each other.
+- Lengths, patterns and the exact bounds of numbers.
+- Where a `$dynamicRef` leads.
+
+If the same value fits two options of an `anyOf`, you get the first one. No data is lost, because
+other properties are kept, but the class may not be the one you expected.
+
+## Lost on the way back
+
+Only what carries no information: whitespace, the order of keys, and how a string or number was
+spelled. [Getting the schemas back](/start/getting-schemas-back/#what-the-same-means) has the details.
+
+## Costs
+
+- A value is read into memory before it is bound, because `oneOf` and `if` can't be decided from the
+  first token. Very large documents pay for that.
+
+## Patterns
+
+`pattern` is translated from JavaScript's syntax to Java's. Three things differ:
+
+- A look-behind without a maximum length can't be used.
+- A `\p{...}` name that Java doesn't know, such as `ID_Start`, can't be used.
+- A reference to a group that took no part in the match fails, where JavaScript matches nothing.

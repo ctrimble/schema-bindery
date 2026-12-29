@@ -1,0 +1,3 @@
++ {"sensor": "A7", "count": 3, "celsius": 21.50, "valid": true, "notes": ["calm"], "raw": [1, null]}
+- {"count": "3"}
+- {"count": 2.5}

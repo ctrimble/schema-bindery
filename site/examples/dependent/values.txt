@@ -1,0 +1,3 @@
++ {"card": "visa", "billing": "Phoenix"}
+- {"card": "visa"}
+- {"coupon": "SPRING"}

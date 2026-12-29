@@ -1,0 +1,31 @@
+---
+title: Conditions and dependencies
+description: Rules that apply only sometimes. The class has every property that can appear, and the condition is checked.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+
+## if, then and else
+
+The class gets the properties of all the outcomes. The condition decides which rules are checked.
+
+<Example name="if-then" />
+
+A property that only an outcome names gets the type it has there. If two outcomes give it different
+types, it is an `Object`.
+
+This is one of [three shortcuts](/start/how-types-are-picked/#three-shortcuts). To the letter, the
+schema says nothing about `path` on a network volume, so even `5` would do. It doesn't fit the
+`String`, so it is kept with [what doesn't fit](/start/reading-and-checking/#what-a-member-cant-hold).
+With `--strict-types` the member is an `Object`.
+
+## Dependencies
+
+`dependentRequired` says which properties another one needs. `dependentSchemas` adds a whole schema
+when a property is there, and its properties become members too.
+
+<Example name="dependent" />
+
+Drafts 4 to 7 have one keyword for both, `dependencies`. It works the same way, and keeps working in
+later drafts.

@@ -1,0 +1,30 @@
+---
+title: Strings
+description: A string stays a String. Its rules are checked, and its format is kept.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+
+## Length and pattern
+
+`minLength`, `maxLength` and `pattern` are [checked](/start/reading-and-checking/).
+
+<Example name="strings" />
+
+- Length is counted in characters, as the specification says. An emoji such as 🙂 counts as one,
+  though it takes two Java `char`s.
+- `pattern` finds a match anywhere in the string, so write `^` and `$` if you mean the whole string.
+  It is written in JavaScript's syntax, as JSON Schema asks, and translated to Java's.
+  [Limits](/reference/limits/#patterns) names the few constructs that differ.
+
+## Format and content
+
+`format`, `contentEncoding`, `contentMediaType` and `contentSchema` are kept in annotations and have
+no other effect. The later drafts call them descriptions, not rules. That is why the second value
+above follows the schema, though `last year` is no date.
+
+The type stays `String`, so the text is written exactly as it was read. A `date` doesn't become a
+`LocalDate`, and `base64` isn't decoded.
+
+A list of allowed strings is [an enum](/mappings/enums-and-constants/).

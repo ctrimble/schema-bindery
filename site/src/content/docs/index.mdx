@@ -1,0 +1,54 @@
+---
+title: Schema Bindery
+description: JSON Schema binding for Java. Classes from schema documents, and the documents back from the classes.
+template: splash
+hero:
+  tagline: JSON Schema binding for Java
+---
+
+import Values from '../../components/Values.astro';
+import Use from '../../components/Use.astro';
+import { example } from '../../data/examples';
+
+## It checks what a type can't say
+
+A Java type can say that `pages` is a number. It can't say that a book has at least one page. So
+reading takes what it can, and a check lists every rule that an object breaks. An object that breaks
+one isn't written. [Reading and checking](/start/reading-and-checking/) has the details, and
+[Jakarta Validation](/start/jakarta-validation/) can report the same problems.
+
+<Values values={example('first').values} />
+
+## How each kind of rule maps
+
+| In the schema | In Java |
+|---|---|
+| [Basic types and numbers](/mappings/basic-types/) | `String`, `Long`, `BigDecimal`, `Boolean`, and what the bounds ask for |
+| [Strings](/mappings/strings/) | `String`, with length and pattern checked |
+| [Objects](/mappings/objects/) | A class with a member for each property |
+| [Arrays and tuples](/mappings/arrays-and-tuples/) | `List`, or a class with a member for each position |
+| [Enums and constants](/mappings/enums-and-constants/) | An enum, also for a list of described constants |
+| [allOf](/mappings/all-of/) | One class, and an interface for each schema it builds on |
+| [anyOf and oneOf](/mappings/any-of-and-one-of/) | A sealed interface |
+| [not](/mappings/not/) | What is left, and a check |
+| [Conditions and dependencies](/mappings/conditions/) | All the properties, and a check |
+| [References](/mappings/references/) | The class of what they lead to |
+| [Descriptions and unknown keywords](/mappings/descriptions-and-unknown-keywords/) | Javadoc and annotations |
+
+Or look one up in the table of [every keyword](/reference/keywords/), from draft 4 to 2020-12.
+
+## You can get the schema back
+
+The annotations hold the whole schema, so a running application can read a single rule or put the
+document together again.
+
+<Use name="first" />
+
+[Getting the schemas back](/start/getting-schemas-back/) says what is kept.
+
+## What you need
+
+Java 17, and Jackson 2 or 3. The generator runs when you build. Your application only needs a small
+runtime with no dependencies of its own, and the module for its version of Jackson.
+
+Every example on this site was made by running the generator when the site was built.

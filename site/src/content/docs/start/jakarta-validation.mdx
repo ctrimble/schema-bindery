@@ -1,0 +1,50 @@
+---
+title: Jakarta Validation
+description: An option of the generator lets your application's own validator check the classes.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+## Turn it on
+
+`--validation` puts one constraint, `@MatchesSchema`, on the generated classes.
+
+<Example name="jakarta-validation" />
+
+The application then needs one more jar, beside an implementation of Jakarta Validation. It is tested
+with Hibernate Validator 9.2 and Apache BVal 3.1.
+
+```xml title="pom.xml"
+<dependency>
+  <groupId>com.xiantrimble.schemabindery</groupId>
+  <artifactId>schema-bindery-validation</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+## Check an object
+
+The validator reports the same problems as [the library's own check](/start/reading-and-checking/),
+each with the path of the Java property:
+
+<Use name="jakarta-validation" />
+
+With Hibernate Validator, a violation also says which rule of the schema it is about:
+
+```java
+violation.unwrap(HibernateConstraintViolation.class).getDynamicPayload(Violation.class).rule();
+```
+
+## In your own classes
+
+`@Valid` on a property that holds a generated object checks that object too. If the classes were
+generated without `--validation`, put `@MatchesSchema` on the property instead.
+
+## Why there is only one constraint
+
+The standard constraints don't mean what the keywords mean. `@Pattern` has to match the whole text,
+where `pattern` may match a part of it. `@Size` counts Java `char`s, where `maxLength` counts
+characters. Nothing there corresponds to `oneOf` or `if`. So the one constraint hands the object to
+the checks that know the schema.

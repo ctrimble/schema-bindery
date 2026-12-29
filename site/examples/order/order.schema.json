@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An order",
+  "type": "object",
+  "x-table": "orders",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}-[0-9]+$",
+      "description": "What the customer quotes."
+    },
+    "status": {
+      "enum": [
+        "new",
+        "inProgress",
+        "shipped"
+      ],
+      "default": "new"
+    },
+    "customer": {
+      "$ref": "common/customer.json"
+    },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "price": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "sku",
+          "quantity"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "payment": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/card"
+        },
+        {
+          "$ref": "#/$defs/invoice"
+        },
+        {
+          "type": "string",
+          "const": "cash"
+        }
+      ]
+    },
+    "note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "position": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number",
+          "title": "latitude"
+        },
+        {
+          "type": "number",
+          "title": "longitude"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "items": false
+    }
+  },
+  "required": [
+    "id",
+    "lines"
+  ],
+  "if": {
+    "properties": {
+      "status": {
+        "const": "shipped"
+      }
+    },
+    "required": [
+      "status"
+    ]
+  },
+  "then": {
+    "properties": {
+      "trackingCode": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "trackingCode"
+    ]
+  },
+  "patternProperties": {
+    "^x-": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "payment": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "amount"
+      ]
+    },
+    "card": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/payment"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "const": "card"
+        },
+        "last4": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4
+        }
+      },
+      "required": [
+        "kind",
+        "last4"
+      ]
+    },
+    "invoice": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/payment"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "invoice"
+            },
+            "dueDate": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    }
+  }
+}

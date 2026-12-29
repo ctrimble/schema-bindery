@@ -1,0 +1,53 @@
+---
+title: anyOf and oneOf
+description: A choice between different types becomes a sealed interface. A choice between rules becomes a check.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+`anyOf` and `oneOf` give the same types. The difference is in the check: with `oneOf`, a value
+that fits more than one option breaks the rule.
+
+What a schema becomes depends on its options:
+
+| The options | In Java |
+|---|---|
+| Different Java types | a sealed interface |
+| One type or null | [that type](/mappings/basic-types/#something-or-null) |
+| Constants | [an enum](/mappings/enums-and-constants/#constants-with-descriptions) |
+| Known strings or any other string | [a class with constants](/mappings/enums-and-constants/#known-strings-or-any-other) |
+| Only rules, such as `required` | one class and a check |
+
+## Objects with a tag
+
+Each option is a class that implements the interface. It is named after its `title`, its tag or a
+property that only it requires.
+
+<Example name="one-of-tag" />
+
+<Use name="one-of-tag" />
+
+Reading finds the option by checking the value against each schema in turn, so the tag isn't special
+and there may be none. If several options of an `anyOf` fit, the first one is used. If none
+fits, it is the closest one: first by its tag, then by how few rules the value breaks.
+
+## One value or a list
+
+Options that aren't objects become small records. The type remembers which one it was, so the value
+is written the way it was read. Where the choice is one value or a list of them, `asList()` gives a
+list either way.
+
+<Example name="one-or-many" />
+
+<Use name="one-or-many" />
+
+## Which properties go together
+
+Options that only say which properties are required aren't types. They stay a check on one class.
+
+<Example name="which-together" />
+
+If a schema has `properties` of its own beside the `anyOf` or `oneOf`, the properties inside the
+options become optional members of the same class.

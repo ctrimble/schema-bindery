@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "customer": {
+      "$ref": "common/customer.json"
+    },
+    "shipTo": {
+      "$ref": "#/$defs/address"
+    },
+    "billTo": {
+      "$ref": "#/$defs/address"
+    }
+  },
+  "$defs": {
+    "address": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2
+        }
+      },
+      "required": ["city"]
+    }
+  }
+}

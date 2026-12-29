@@ -1,0 +1,16 @@
+---
+/** What the generator warns about in an example. */
+import { Code } from '@astrojs/starlight/components';
+import { example } from '../data/examples';
+
+interface Props {
+  name: string;
+}
+
+const { warnings } = example(Astro.props.name).styles.mutable;
+if (warnings.length === 0) {
+  throw new Error(`The generator has no warnings about ${Astro.props.name}`);
+}
+---
+
+<Code code={warnings.join('\n\n')} lang="text" />

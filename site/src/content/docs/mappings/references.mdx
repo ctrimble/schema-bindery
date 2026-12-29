@@ -1,0 +1,47 @@
+---
+title: References
+description: A reference has the type of what it leads to, in the same file or another.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+
+## Within and between files
+
+Two references to one definition share one class. It is beside the document's own class, as `Address`
+is beside `Order` here. A reference to another file leads to the class of that document. A document in
+a folder gets a package with that folder's name.
+
+<Example name="references" />
+
+`$defs`, and `definitions` in older drafts, get a class for each definition that needs one, even if
+nothing refers to it. A definition that is just a string or a number has no class. Its rules are used
+wherever it is referenced.
+
+## Rules beside a reference
+
+Since 2019-09, other keywords beside a `$ref` count as well. In drafts 4 to 7 they have no effect.
+They are kept either way.
+
+<Example name="ref-siblings" />
+
+## Recursion
+
+A schema that contains itself is a class that mentions itself.
+
+<Example name="recursion" />
+
+## References that can be replaced
+
+`$dynamicRef` in 2020-12 and `$recursiveRef` in 2019-09 can lead to a different place when another
+schema builds on the one they are in. Java can't follow that, so where such a reference can lead to
+several places the type is `Object`. The check follows the real path: here the plain list takes any
+item, and `numbers.json` only numbers.
+
+<Example name="dynamic-ref" />
+
+## Addresses
+
+References can be paths between your files, or absolute addresses if your documents have an `$id`
+(`id` in draft 4). An `$anchor` gives a schema a name to refer to. The generator doesn't download
+anything: a reference that leads to none of your documents is an error, and the message names it.

@@ -1,0 +1,79 @@
+---
+title: Getting started
+description: Build the generator, turn a schema into Java classes, and read some JSON with them.
+tableOfContents: false
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+<Aside type="caution" title="Not licensed yet">
+  Schema Bindery isn't licensed yet. All rights are reserved until a license is added.
+</Aside>
+
+There is no release yet, so you build it yourself. You need Java 17 or later and Maven.
+
+## Generate
+
+<Steps>
+
+1. Build the project. This puts its jars in your local Maven repository.
+
+   ```sh
+   git clone https://github.com/ctrimble/schema-bindery
+   cd schema-bindery
+   mvn install
+   ```
+
+2. Put your schemas in a folder. The generator reads every `.json` file under it. A reference from
+   one file to another is a relative path, such as `common/customer.json`.
+
+3. Run the generator. Name the package, the folder for the source, and the folder with the schemas.
+
+   ```sh
+   mvn -q -pl generator exec:java \
+     -Dexec.args="--package com.example --output ../shop/src/main/java ../shop/schemas"
+   ```
+
+</Steps>
+
+Each document becomes one Java file: `book.json` gives `BookSchema.java`, with `Book` inside it. The
+generator also writes `Schemas`, which lists the documents.
+
+<Example name="book" />
+
+[Options](/reference/options/) covers the rest of the command line.
+
+## Use the classes
+
+Your application needs the runtime and the module for its version of Jackson. It never needs the
+generator.
+
+```xml title="pom.xml"
+<dependency>
+  <groupId>com.xiantrimble.schemabindery</groupId>
+  <artifactId>schema-bindery-jackson3</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+For Jackson 2 the artifact is `schema-bindery-jackson2`. The generated classes are the same for both.
+
+Register the module once, when you make the mapper:
+
+```java
+JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule()).build();   // Jackson 3
+ObjectMapper mapper = new ObjectMapper().registerModule(new SchemaModule());      // Jackson 2
+```
+
+Then import the class you need, and read and write as usual:
+
+<Use name="book" />
+
+## Next
+
+- [How types are picked](/start/how-types-are-picked/) explains the idea behind all the mappings.
+- [Reading and checking](/start/reading-and-checking/) shows what happens to a value that breaks a rule.
+- [Jakarta Validation](/start/jakarta-validation/) lets your own validator do the checks.
+- [Every keyword](/reference/keywords/) is the quickest way to look one up.

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$ref": "#/$defs/closed"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "level": {
+      "allOf": [
+        {
+          "type": "integer",
+          "minimum": 10
+        },
+        {
+          "maximum": 5
+        }
+      ]
+    },
+    "color": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "closed": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,3 @@
+title: A 2020-12 document that refers to a draft 4 one
+order: sensor.json, legacy.json
+keep: SchemaDocument

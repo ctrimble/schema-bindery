@@ -1,0 +1,64 @@
+---
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+---
+
+<Default />
+<menu-panel hidden></menu-panel>
+
+<script>
+  // Starlight shows the sidebar beside the page from 50rem and as a menu over the page below that.
+  // Between 36rem and 50rem there is room for both, so there the open menu sits beside the page
+  // (site.css has the layout), the page stays usable, and the menu stays open from page to page.
+  const beside = matchMedia('(min-width: 36em) and (max-width: 49.99em)');
+  const key = 'menu-open';
+
+  class MenuPanel extends HTMLElement {
+    leave = new AbortController();
+
+    async connectedCallback() {
+      await customElements.whenDefined('sl-sidebar-pane');
+      const pane = this.closest<HTMLElement>('sl-sidebar-pane');
+      if (!pane) return;
+      const { signal } = this.leave;
+
+      // An "auto" popover closes when the page is clicked, a "manual" one only by its button.
+      const setKind = () => {
+        if (pane.popover !== null) pane.popover = beside.matches ? 'manual' : 'auto';
+      };
+      setKind();
+      // After Starlight's own listener, which sets "auto".
+      beside.addEventListener('change', () => setTimeout(setKind), { signal });
+
+      pane.addEventListener(
+        'toggle',
+        ({ newState }) => {
+          if (!beside.matches) return;
+          document.querySelectorAll('.main-frame, .sl-skip-link').forEach((el) => el.removeAttribute('inert'));
+          try {
+            sessionStorage.setItem(key, newState);
+          } catch {}
+        },
+        { signal }
+      );
+
+      // A menu that covers the page closes when a page is picked, also when it is this page.
+      pane.addEventListener(
+        'click',
+        ({ target }) => {
+          if (beside.matches || !(target instanceof Element) || !target.closest('a')) return;
+          if (pane.matches(':popover-open')) pane.hidePopover();
+        },
+        { signal }
+      );
+
+      try {
+        if (beside.matches && sessionStorage.getItem(key) === 'open') pane.showPopover();
+      } catch {}
+    }
+
+    disconnectedCallback() {
+      this.leave.abort();
+    }
+  }
+  customElements.define('menu-panel', MenuPanel);
+</script>

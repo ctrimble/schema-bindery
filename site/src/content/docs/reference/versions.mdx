@@ -1,0 +1,49 @@
+---
+title: Versions of JSON Schema
+description: Drafts 4, 6, 7, 2019-09 and 2020-12. Each document follows its own version, also when they refer to each other.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+
+## Mixing versions
+
+`$schema` picks the version of a document. A reference that leads into another document follows that
+document's rules, both for the types and for the checks. Here a 2020-12 document uses two definitions
+from a draft 4 one:
+
+<Example name="mixed-drafts" />
+
+`exclusiveMinimum` is a boolean in the draft 4 document, and a list in its `items` makes a tuple.
+The class around each document says the version in `@SchemaDocument`, which the other examples leave
+out.
+
+A part of a document that has an address and a `$schema` of its own can switch version too.
+
+## Documents that name no version
+
+A document without `$schema` is read as 2020-12, or as the version you give with `--draft`. `@SchemaDocument`
+says which version it was, and the schema that comes back doesn't gain a `$schema`.
+
+<Example name="no-schema-keyword" />
+
+This one was generated with `--draft 7`.
+
+## What changed between drafts
+
+| | Draft 4 | 6 | 7 | 2019-09 | 2020-12 |
+|---|---|---|---|---|---|
+| Address | `id` | `$id` | `$id` | `$id` | `$id` |
+| Definitions | `definitions` | `definitions` | `definitions` | `$defs` | `$defs` |
+| Exclusive bounds | `true` or `false` | a number | a number | a number | a number |
+| `1.0` is an integer | no | yes | yes | yes | yes |
+| Beside a `$ref` | ignored | ignored | ignored | counts | counts |
+| Tuples | `items` | `items` | `items` | `items` | `prefixItems` |
+
+[Every keyword](/reference/keywords/) shows which drafts have it. A keyword that a later draft
+replaced, such as `dependencies`, keeps working there.
+
+## Custom meta-schemas
+
+If `$schema` names a meta-schema that is among your documents, the document gets that one's version
+and vocabularies. An unknown one falls back to the default version.

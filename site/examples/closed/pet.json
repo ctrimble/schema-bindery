@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$ref": "#/$defs/animal"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    }
+  },
+  "unevaluatedProperties": false,
+  "$defs": {
+    "animal": {
+      "type": "object",
+      "properties": {
+        "legs": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

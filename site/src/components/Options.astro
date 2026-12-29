@@ -1,0 +1,7 @@
+---
+/** The generator's own `--help`, as it was when the site was built. */
+import { Code } from '@astrojs/starlight/components';
+import usage from '../generated/usage.json';
+---
+
+<Code code={usage.text} lang="text" />

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "text": {
+      "$ref": "#/$defs/line",
+      "maxLength": 10,
+      "description": "Shown on the door."
+    }
+  },
+  "$defs": {
+    "line": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

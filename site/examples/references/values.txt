@@ -1,0 +1,2 @@
++ {"customer": {"name": "Ada"}, "shipTo": {"city": "Phoenix", "country": "US"}}
+- {"customer": {}, "billTo": {"city": "Phoenix"}}

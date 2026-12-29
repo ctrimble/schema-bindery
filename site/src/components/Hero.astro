@@ -1,0 +1,139 @@
+---
+/**
+ * The top of the home page: a schema and the class made from it, with a thread from each rule to
+ * the place in Java that keeps it. Both sides are the generator's work, so a pair that no longer
+ * matches stops the build.
+ */
+import { example, fileName } from '../data/examples';
+
+const shown = example('first');
+const schema = shown.schemas[0].text.split('\n');
+const file = shown.styles.mutable.files[0];
+const java = file.short!.split('\n');
+
+const pairs: [string, string][] = [
+  ['"required":', '@Required('],
+  ['"pattern":', '@Pattern('],
+  ['"title":', 'private String title;'],
+  ['"minimum":', '@Minimum('],
+];
+
+function find(lines: string[], text: string): number {
+  const at = lines.findIndex((line) => line.includes(text));
+  if (at < 0) throw new Error(`The home page's example has no ${text}`);
+  return at;
+}
+
+const left = new Map(pairs.map(([from], i) => [find(schema, from), i]));
+const right = new Map(pairs.map(([, to], i) => [find(java, to), i]));
+
+type Token = { text: string; kind?: string };
+
+/** Colours the few things that matter in a line: keys, texts, annotations and words of Java. */
+function tokens(line: string, language: 'json' | 'java'): Token[] {
+  const rule =
+    language === 'json'
+      ? /("(?:[^"\\]|\\.)*")(?=\s*:)|("(?:[^"\\]|\\.)*")|(\b\d+\b)/g
+      : /(@\w+)|("(?:[^"\\]|\\.)*")|(\/\/.*)|\b(public|private|class|new)\b/g;
+  const kinds = language === 'json' ? ['key', 'text', 'number'] : ['key', 'text', 'comment', 'word'];
+  const out: Token[] = [];
+  let from = 0;
+  for (const match of line.matchAll(rule)) {
+    out.push({ text: line.slice(from, match.index) });
+    out.push({ text: match[0], kind: kinds[match.slice(1).findIndex((group) => group)] });
+    from = match.index + match[0].length;
+  }
+  out.push({ text: line.slice(from) });
+  return out.filter((token) => token.text);
+}
+
+const sheets = [
+  { side: 'from', name: 'book.json', lines: schema, language: 'json' as const, marks: left },
+  { side: 'to', name: fileName(file.path), lines: java, language: 'java' as const, marks: right },
+];
+---
+
+<section class="cloth">
+  <div class="cloth-inner">
+    <div class="pitch">
+      <h1 id="_top" data-page-title>JSON Schema binding for Java</h1>
+      <p>
+        Schema Bindery turns JSON Schema documents into Java classes that read, write and check JSON.
+        Every rule stays on the class as an annotation, so you can get the schema back.
+      </p>
+      <p class="actions">
+        <a class="primary" href="/start/getting-started/">Get started</a>
+        <a href="/start/how-types-are-picked/">See how schemas map</a>
+      </p>
+      <p class="license">
+        Schema Bindery isn't licensed yet. All rights are reserved until a license is added.
+      </p>
+    </div>
+    <red-threads>
+      <svg aria-hidden="true"></svg>
+      {
+        sheets.map(({ side, name, lines, language, marks }) => (
+          <figure class={`sheet ${side}`}>
+            <figcaption>{name}</figcaption>
+            <pre tabindex="0"><code>{lines.map((line, i) => (
+              <span class:list={['line', { marked: marks.has(i) }]}><span class="words" data-thread={marks.get(i)}>{tokens(line, language).map((token) => token.kind ? <span class={token.kind}>{token.text}</span> : token.text)}</span>{'\n'}</span>
+            ))}</code></pre>
+          </figure>
+        ))
+      }
+    </red-threads>
+  </div>
+</section>
+
+<script>
+  /** Draws a thread from each marked rule to its place in Java, where the sheets are side by side. */
+  class RedThreads extends HTMLElement {
+    #watch?: ResizeObserver;
+
+    connectedCallback() {
+      this.#watch = new ResizeObserver(() => this.draw());
+      this.#watch.observe(this);
+      document.fonts?.ready.then(() => this.draw());
+    }
+
+    disconnectedCallback() {
+      this.#watch?.disconnect();
+    }
+
+    draw() {
+      const svg = this.querySelector('svg')!;
+      const from = this.querySelector('.from')!.getBoundingClientRect();
+      const to = this.querySelector('.to')!.getBoundingClientRect();
+      if (to.left < from.right) {
+        svg.replaceChildren();
+        return;
+      }
+      const box = this.getBoundingClientRect();
+      svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+      const shapes: SVGElement[] = [];
+      const add = (name: string, attributes: Record<string, number | string>) => {
+        const shape = document.createElementNS('http://www.w3.org/2000/svg', name);
+        for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, `${value}`);
+        shapes.push(shape);
+      };
+      for (const start of this.querySelectorAll<HTMLElement>('.from [data-thread]')) {
+        const end = this.querySelector<HTMLElement>(`.to [data-thread="${start.dataset.thread}"]`);
+        if (!end) continue;
+        const a = start.getBoundingClientRect();
+        const b = end.getBoundingClientRect();
+        const x1 = Math.min(a.right, from.right - 12) - box.left + 8;
+        const y1 = a.top + a.height / 2 - box.top;
+        // The words start after their indent.
+        const indent = end.textContent!.search(/\S/) / Math.max(1, end.textContent!.length);
+        const x2 = b.left + b.width * indent - box.left - 8;
+        const y2 = b.top + b.height / 2 - box.top;
+        const bend = Math.max(40, (x2 - x1) / 2);
+        add('path', { d: `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}` });
+        add('circle', { cx: x1, cy: y1, r: 3.5 });
+        add('circle', { cx: x2, cy: y2, r: 3.5 });
+      }
+      svg.replaceChildren(...shapes);
+    }
+  }
+  if (!customElements.get('red-threads')) customElements.define('red-threads', RedThreads);
+</script>

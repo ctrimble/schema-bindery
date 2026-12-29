@@ -1,0 +1,2 @@
++ {"text": "Open"}
+- {"text": "Closed for the holidays"}

@@ -1,0 +1,50 @@
+---
+/**
+ * An example: its schemas beside the Java that the generator made of them, in both styles, and what
+ * happens to some JSON values.
+ */
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+import { example, fileName, styles } from '../data/examples';
+import Values from './Values.astro';
+
+interface Props {
+  name: string;
+  /** Only these Java files, by name without `.java`. */
+  only?: string[];
+  /** Leaves out the values. */
+  noValues?: boolean;
+}
+
+const { name, only, noValues = false } = Astro.props;
+const shown = example(name);
+const files = (style: 'mutable' | 'records') =>
+  shown.styles[style].files.filter(
+    (file) => file.short && (!only || only.includes(fileName(file.path).replace('.java', ''))),
+  );
+---
+
+<div class="example">
+  <div class="pair">
+    <div class="schema">
+      <p class="side not-content">JSON Schema</p>
+      {shown.schemas.map((schema) => <Code code={schema.text} lang="json" title={schema.name} />)}
+    </div>
+    <div class="java">
+      <Tabs syncKey="style">
+        {
+          styles.map(({ style, label }) => (
+            <TabItem label={label}>
+              {files(style).map((file) => (
+                <Code code={file.short!} lang="java" title={fileName(file.path)} />
+              ))}
+            </TabItem>
+          ))
+        }
+      </Tabs>
+    </div>
+  </div>
+  {!noValues && shown.values.length > 0 && <Values values={shown.values} />}
+  <p class="more">
+    Shortened for reading. <a href={`/examples/${name}/`}>See the full generated files</a>
+  </p>
+</div>
