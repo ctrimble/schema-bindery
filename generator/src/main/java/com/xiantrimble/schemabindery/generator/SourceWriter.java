@@ -195,7 +195,7 @@ final class SourceWriter {
         JavaFile.builder(packageName, type)
             .indent("  ")
             .skipJavaLangImports(true)
-            .addFileComment("Generated from JSON Schema. Changes are lost on the next run.")
+            .addFileComment(SchemaFolder.HEADER)
             .build()
             .toString();
     return new GeneratedFile(folder + type.name() + ".java", content);

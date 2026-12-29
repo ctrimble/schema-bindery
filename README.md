@@ -13,24 +13,119 @@ This is a first version. [docs/DESIGN.md](docs/DESIGN.md) explains the choices a
 
 ## Generate
 
-Needs Java 17 and Maven.
+Needs Java 17 and Maven 3.6.3 or newer. Nothing is in a public repository yet, so build this project once
+with `mvn install`. Then a project names the plugin in its `pom.xml` and gets its classes on every build:
 
-```sh
-mvn install
-mvn -q -pl generator exec:java -Dexec.args="--package com.example.shop --output out tests/src/test/resources/shop"
+```xml
+<dependencies>
+  <dependency>
+    <groupId>com.xiantrimble.schemabindery</groupId>
+    <artifactId>schema-bindery-jackson3</artifactId>  <!-- or schema-bindery-jackson2 -->
+    <version>0.1.0-SNAPSHOT</version>
+  </dependency>
+</dependencies>
+
+<build>
+  <plugins>
+    <plugin>
+      <groupId>com.xiantrimble.schemabindery</groupId>
+      <artifactId>schema-bindery-maven-plugin</artifactId>
+      <version>0.1.0-SNAPSHOT</version>
+      <configuration>
+        <packageName>com.example.shop</packageName>
+      </configuration>
+      <executions>
+        <execution>
+          <goals><goal>generate</goal></goals>
+        </execution>
+      </executions>
+    </plugin>
+  </plugins>
+</build>
 ```
+
+It reads every `.json` file under `src/main/json-schema`. The source goes to
+`target/generated-sources/schema-bindery` and is compiled with the project's own.
 
 Each document becomes one file: `order.schema.json` gives `OrderSchema`, with `Order` and a class for
 every definition inside it. Types written in place, such as an enum on one property, are inside the
 class they belong to.
 
-`--draft 7` sets the version of documents that don't name one with `$schema`. `--strict-types` picks
-only types that fit every value a schema allows. `--style records` gives records with builders instead
-of mutable classes. `--no-jackson` leaves Jackson's annotations out.
+### Settings
 
-The generator warns about rules that can't all hold, such as a minimum of 10 with a maximum of 5, and
-names both. You still get the class, though nothing can match it. `--fail-on-conflict` makes that an
-error.
+Each goes under `<configuration>`, or on Maven's command line, such as `-DschemaBindery.style=records`.
+The generator's own command line has the same ones.
+
+| In the `pom.xml` | Command line | What it does |
+|---|---|---|
+| `packageName` | `--package` | The package of the classes. It has no default. |
+| `schemas` | the last argument | The folder with the schemas. |
+| `output` | `--output` | The folder for the source. |
+| `draft` | `--draft` | The version of documents that don't name one with `$schema`: `4`, `6`, `7`, `2019-09` or `2020-12`, which is the default. |
+| `style` | `--style` | `mutable`, the default, or `records`, which come with builders. |
+| `jackson` | `--no-jackson` | `false` leaves Jackson's own annotations out. |
+| `validation` | `--validation` | `true` adds the constraint for [Jakarta Validation](#with-jakarta-validation). |
+| `failOnConflict` | `--fail-on-conflict` | `true` makes conflicts an error. |
+| `strictTypes` | `--strict-types` | `true` picks only types that fit every value a schema allows. |
+| `encoding` | always UTF-8 | The encoding of the source. The default is `project.build.sourceEncoding`. |
+| `skip` | | `true` does nothing. |
+
+A conflict is rules that can't all hold, such as a minimum of 10 with a maximum of 5. The warning names
+both. You still get the class, though nothing can match it.
+
+### When it runs
+
+It generates again only if a schema, a setting or the plugin has changed, or if someone touched the
+files. Files that come out the same aren't written again. When a schema is gone, so is its class. The
+plugin removes only files that it wrote.
+
+A schema that can't be read fails the build, with its name and the place:
+
+```
+Can't generate classes from src/main/json-schema: order.schema.json: Unexpected text (line 2, column 11)
+```
+
+### Several packages, tests and modules
+
+Each execution has a package of its own, and any other setting can differ too. The goal `generate-test` is
+for the tests. It reads `src/test/json-schema`, and its classes are only on the tests' classpath.
+
+```xml
+<executions>
+  <execution>
+    <id>shop</id>
+    <goals><goal>generate</goal></goals>
+    <configuration>
+      <packageName>com.example.shop</packageName>
+    </configuration>
+  </execution>
+  <execution>
+    <id>events</id>
+    <goals><goal>generate</goal></goals>
+    <configuration>
+      <packageName>com.example.events</packageName>
+      <schemas>src/main/events</schemas>
+    </configuration>
+  </execution>
+  <execution>
+    <id>samples</id>
+    <goals><goal>generate-test</goal></goals>
+    <configuration>
+      <packageName>com.example.samples</packageName>
+    </configuration>
+  </execution>
+</executions>
+```
+
+The plugin can stand in a parent `pom.xml`. Modules without the folder get no classes, and modules can
+build in parallel with `-T`. References between schemas stay inside one execution's folder: classes in one
+module can't refer to those of another yet.
+
+### Without Maven
+
+```sh
+mvn -q -pl generator exec:java -Dexec.args="--package com.example.shop --output out tests/src/test/resources/shop"
+```
 
 ## Use
 
@@ -60,13 +155,13 @@ that breaks a rule isn't written.
 `new SchemaModule(Binder.create().checkOnRead(true))` refuses broken values when reading, and
 `checkOnWrite(false)` writes them.
 
-An application needs the `annotations`, `runtime` and `jackson2` or `jackson3` jars. It never needs
-the generator.
+An application needs the `annotations`, `runtime` and `jackson2` or `jackson3` jars. The last one
+brings the others along. It never needs the generator.
 
 ### With Jakarta Validation
 
-`--validation` puts one constraint, `@MatchesSchema`, on the generated classes. Add the `validation`
-jar to the application, and its own validator reports the same problems, each with the path of the Java
+`<validation>true</validation>` puts one constraint, `@MatchesSchema`, on the generated classes. Add
+`schema-bindery-validation` to the application's dependencies, and its own validator reports the same problems, each with the path of the Java
 property:
 
 ```java
@@ -107,8 +202,9 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 | `annotations` | One annotation per keyword, and those that line members up with JSON. |
 | `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
 | `jackson2`, `jackson3` | A `SchemaModule` each. |
-| `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with `--validation`. |
+| `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with the `validation` setting. |
 | `generator` | The generator and its command line. |
+| `maven-plugin` | Runs the generator in a Maven build. |
 | `tests` | The whole trip, including the official JSON Schema Test Suite. |
 
 ## Third-party files
