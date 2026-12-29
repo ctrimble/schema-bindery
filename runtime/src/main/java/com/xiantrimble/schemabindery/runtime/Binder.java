@@ -118,6 +118,76 @@ public final class Binder {
     return catalog.validator().validate(catalog.location(type), unbind(value));
   }
 
+  /** The way through an object of a generated class to what a violation is about. */
+  public static List<Step> path(Object value, Violation violation) {
+    List<Step> steps = new ArrayList<>();
+    Object now = value;
+    Object index = null;
+    String rest = violation.at();
+    while (!rest.isEmpty() && now != null) {
+      int end = rest.indexOf('/', 1);
+      String token = Dialect.unescape(end < 0 ? rest.substring(1) : rest.substring(1, end));
+      if (now instanceof List<?> || now instanceof Map<?, ?>) {
+        if (index != null) {
+          steps.add(new Step(Step.Kind.ELEMENT, null, index));
+        }
+        if (now instanceof List<?> list) {
+          index = position(token);
+          now = position(token) < list.size() ? list.get(position(token)) : null;
+        } else {
+          index = token;
+          now = ((Map<?, ?>) now).get(token);
+        }
+        rest = end < 0 ? "" : rest.substring(end);
+        continue;
+      }
+      if (!hasMembers(now)) {
+        break;
+      }
+      ClassShape shape = SHAPES.get(now.getClass());
+      Member member = shape.whole;
+      if (member == null) {
+        member = shape.isTuple() ? shape.position(position(token)) : shape.properties.get(token);
+        if (member != null) {
+          rest = end < 0 ? "" : rest.substring(end);
+        } else if (shape.isTuple() && shape.remaining != null) {
+          member = shape.remaining;
+          rest = "/" + (position(token) - shape.positions.size()) + (end < 0 ? "" : rest.substring(end));
+        } else {
+          member = shape.mapWith(token, now);
+        }
+      }
+      if (member == null) {
+        // It is among what didn't fit, by its place from here.
+        if (shape.unfit != null) {
+          steps.add(new Step(Step.Kind.MEMBER, shape.unfit.name(), index));
+          index = end < 0 ? rest : rest.substring(0, end);
+        }
+        now = null;
+        break;
+      }
+      steps.add(new Step(Step.Kind.MEMBER, member.name(), index));
+      index = null;
+      now = member.get(now);
+    }
+    if (rest.isEmpty() && violation.missing() != null && now != null && hasMembers(now)) {
+      Member member = SHAPES.get(now.getClass()).properties.get(violation.missing());
+      if (member != null) {
+        steps.add(new Step(Step.Kind.MEMBER, member.name(), index));
+        return steps;
+      }
+    }
+    if (index != null) {
+      boolean object = now != null && hasMembers(now);
+      steps.add(new Step(object ? Step.Kind.OBJECT : Step.Kind.ELEMENT, null, index));
+    }
+    return steps;
+  }
+
+  private static boolean hasMembers(Object value) {
+    return !(value instanceof Enum) && generatedType(value.getClass()) != null;
+  }
+
   /** The union that an option's schema is written in, or else the class itself. */
   private static Class<?> outermost(Class<?> type) {
     JsonSchema schema = SchemaCatalog.schemaOf(type);
@@ -453,7 +523,7 @@ public final class Binder {
     if (json == null) {
       return null;
     }
-    if (!shape.positions.isEmpty() || shape.remaining != null) {
+    if (shape.isTuple()) {
       bindTuple(json, shape, values, at);
       return shape.create(values);
     }
@@ -660,7 +730,7 @@ public final class Binder {
     if (shape.whole != null) {
       return unbind(shape.whole.get(value));
     }
-    if (!shape.positions.isEmpty() || shape.remaining != null) {
+    if (shape.isTuple()) {
       return unbindTuple(value, shape);
     }
     Map<String, Object> out = new LinkedHashMap<>();

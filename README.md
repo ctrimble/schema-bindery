@@ -59,6 +59,30 @@ that breaks a rule isn't written.
 An application needs the `annotations`, `runtime` and `jackson2` or `jackson3` jars. It never needs
 the generator.
 
+### With Jakarta Validation
+
+`--validation` puts one constraint, `@MatchesSchema`, on the generated classes. Add the `validation`
+jar to the application, and its own validator reports the same problems, each with the path of the Java
+property:
+
+```java
+for (ConstraintViolation<Order> violation : validator.validate(order)) {
+  System.out.println(violation.getPropertyPath() + " " + violation.getMessage());
+}
+```
+
+```
+lines[1].quantity must be more than or equal to 1
+customer.name has no "name"
+```
+
+It is tested with Hibernate Validator 9.2 and Apache BVal 3.1. With Hibernate Validator, each violation
+also carries the place of the rule in the schema:
+
+```java
+violation.unwrap(HibernateConstraintViolation.class).getDynamicPayload(Violation.class).rule();
+```
+
 ## Get the schemas back
 
 ```java
@@ -79,6 +103,7 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 | `annotations` | One annotation per keyword, and those that line members up with JSON. |
 | `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
 | `jackson2`, `jackson3` | A `SchemaModule` each. |
+| `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with `--validation`. |
 | `generator` | The generator and its command line. |
 | `tests` | The whole trip, including the official JSON Schema Test Suite. |
 

@@ -343,9 +343,23 @@ final class SourceWriter {
           TypeSpec.recordBuilder(name)
               .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
               .addJavadoc("A value that is $L.\n", article(type))
-              .recordConstructor(
-                  MethodSpec.constructorBuilder().addParameter(component.build()).build())
               .addSuperinterface(self);
+      MethodSpec.Builder header = MethodSpec.constructorBuilder().addParameter(component.build());
+      if (holdsOthers(type)) {
+        Component unfit = unfitComponent("unfitValues");
+        header.addParameter(
+            ParameterSpec.builder(unfit.type(), unfit.name())
+                .addAnnotations(unfit.annotations())
+                .build());
+        wrapper.addMethod(
+            MethodSpec.constructorBuilder()
+                .addModifiers(Modifier.PUBLIC)
+                .addParameter(typeName(type), "value")
+                .addStatement("this(value, $T.of())", Map.class)
+                .build());
+      }
+      wrapper.recordConstructor(header.build());
+      constraint(wrapper);
       if (item != null) {
         wrapper.addMethod(
             asList(
@@ -463,6 +477,16 @@ final class SourceWriter {
     return out.build();
   }
 
+  /**
+   * Lets Jakarta Validation check a class. Interfaces go without: a class would be checked once more
+   * for each of them.
+   */
+  private void constraint(TypeSpec.Builder out) {
+    if (options.validation()) {
+      out.addAnnotation(ClassName.get("com.xiantrimble.schemabindery.validation", "MatchesSchema"));
+    }
+  }
+
   /** Starts a type with its documentation and the annotations that hold its schema. */
   private TypeSpec.Builder start(Key key, TypeSpec.Builder out) {
     AnnotationSpec.Builder schema =
@@ -475,6 +499,9 @@ final class SourceWriter {
       schema.addMember("part", "true");
     }
     out.addAnnotation(schema.build());
+    if (key.form() != Form.UNION) {
+      constraint(out);
+    }
     if (!key.part()) {
       out.addAnnotations(
           metadata.of(key.schema(), membersHoldProperties(key) ? Set.of("properties") : Set.of()));

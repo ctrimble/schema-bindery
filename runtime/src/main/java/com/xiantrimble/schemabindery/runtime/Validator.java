@@ -39,7 +39,7 @@ public final class Validator {
     List<Violation> violations = new ArrayList<>();
     boolean ok = check(schema, value, new Run(violations));
     if (!ok && violations.isEmpty()) {
-      violations.add(new Violation("", schema.toString(), "doesn't match the schema"));
+      violations.add(new Violation("", schema.toString(), "doesn't match the schema", null));
     }
     return ok ? List.of() : violations;
   }
@@ -126,7 +126,7 @@ public final class Validator {
 
     boolean test(Object value, String at, Run run, Seen seen) {
       if (location.schema() instanceof Boolean allowed) {
-        return allowed || fail(run, at, location, "", "isn't allowed here");
+        return allowed || fail(run, at, location, "", "isn't allowed here", null);
       }
       if (++run.depth > MAX_DEPTH) {
         throw new JsonException("The check at " + location + " goes round in circles or too deep");
@@ -174,9 +174,10 @@ public final class Validator {
     }
   }
 
-  private static boolean fail(Run run, String at, Location schema, String rule, String message) {
+  private static boolean fail(
+      Run run, String at, Location schema, String rule, String message, String missing) {
     if (run.violations != null) {
-      run.violations.add(new Violation(at, schema + rule, message));
+      run.violations.add(new Violation(at, schema + rule, message, missing));
     }
     return false;
   }
@@ -220,7 +221,7 @@ public final class Validator {
     }
 
     private boolean fail(Run run, String at, String keyword, String message) {
-      return Validator.fail(run, at, location, "/" + Dialect.escape(keyword), message);
+      return Validator.fail(run, at, location, "/" + Dialect.escape(keyword), message, null);
     }
 
     private Node sub(String... tokens) {
@@ -629,7 +630,9 @@ public final class Validator {
       boolean ok = true;
       for (Object name : names) {
         if (!map.containsKey(name)) {
-          ok = fail(run, at, keyword, "has no \"" + name + "\"");
+          ok =
+              Validator.fail(
+                  run, at, location, "/" + keyword, "has no \"" + name + "\"", (String) name);
         }
       }
       return ok;

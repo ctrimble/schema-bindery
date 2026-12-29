@@ -12,31 +12,43 @@ import com.xiantrimble.schemabindery.annotation.Draft;
  * @param strictTypes whether every value a schema allows must fit the Java type. Schemas often leave
  *     out {@code "type": "object"}, and then this gives {@code Object} where a class would do.
  * @param style mutable classes or records
+ * @param validation whether to add the constraint that lets Jakarta Validation check the classes.
+ *     They need the {@code schema-bindery-validation} library then.
  */
 public record Options(
-    String basePackage, Draft defaultDraft, boolean jackson, boolean strictTypes, Style style) {
+    String basePackage,
+    Draft defaultDraft,
+    boolean jackson,
+    boolean strictTypes,
+    Style style,
+    boolean validation) {
   /** The defaults for a package. */
   public static Options of(String basePackage) {
-    return new Options(basePackage, Draft.DRAFT_2020_12, true, false, Style.MUTABLE);
+    return new Options(basePackage, Draft.DRAFT_2020_12, true, false, Style.MUTABLE, false);
   }
 
   /** The same options with another default version. */
   public Options withDefaultDraft(Draft draft) {
-    return new Options(basePackage, draft, jackson, strictTypes, style);
+    return new Options(basePackage, draft, jackson, strictTypes, style, validation);
   }
 
   /** The same options, with Jackson's annotations or without. */
   public Options withJackson(boolean annotations) {
-    return new Options(basePackage, defaultDraft, annotations, strictTypes, style);
+    return new Options(basePackage, defaultDraft, annotations, strictTypes, style, validation);
   }
 
   /** The same options, with strict types or without. */
   public Options withStrictTypes(boolean strict) {
-    return new Options(basePackage, defaultDraft, jackson, strict, style);
+    return new Options(basePackage, defaultDraft, jackson, strict, style, validation);
   }
 
   /** The same options with another style. */
   public Options withStyle(Style other) {
-    return new Options(basePackage, defaultDraft, jackson, strictTypes, other);
+    return new Options(basePackage, defaultDraft, jackson, strictTypes, other, validation);
+  }
+
+  /** The same options, with the constraint for Jakarta Validation or without. */
+  public Options withValidation(boolean constraint) {
+    return new Options(basePackage, defaultDraft, jackson, strictTypes, style, constraint);
   }
 }

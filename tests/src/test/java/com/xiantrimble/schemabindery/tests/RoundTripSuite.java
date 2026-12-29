@@ -14,7 +14,9 @@ import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.MisfitException;
 import com.xiantrimble.schemabindery.runtime.SchemaCatalog;
 import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
+import com.xiantrimble.schemabindery.validation.MatchesSchema;
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -23,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -52,7 +56,7 @@ abstract class RoundTripSuite {
     for (Suite.Case c : Suite.cases()) {
       String name = "suite.s" + i++;
       try {
-        Generator generator = new Generator(Options.of(name).withDefaultDraft(c.draft()).withStrictTypes(strict).withStyle(style));
+        Generator generator = new Generator(Options.of(name).withDefaultDraft(c.draft()).withStrictTypes(strict).withStyle(style).withValidation(true));
         c.others().forEach(generator::add);
         files.addAll(generator.add("schema.json", c.schema()).generate());
         packages.put(c, name);
@@ -62,12 +66,72 @@ abstract class RoundTripSuite {
         failed.add(c + ": " + trace.toString().lines().limit(6).toList());
       }
     }
+    // A class of the application's own around each root.
+    Map<String, String> roots = new LinkedHashMap<>();
+    for (GeneratedFile file : files) {
+      Matcher root =
+          Pattern.compile("uri = \"schema\\.json\",.*?type = ([\\w.]+)\\.class", Pattern.DOTALL)
+              .matcher(file.content());
+      if (file.path().endsWith("/Schemas.java") && root.find()) {
+        roots.put(file.path().replace("/Schemas.java", ""), root.group(1));
+      }
+    }
+    roots.forEach(
+        (folder, root) ->
+            files.add(
+                new GeneratedFile(
+                    folder + "/Holder.java",
+                    "package %s;\nrecord Holder(@%s(%s.class) %s value) {}\n"
+                        .formatted(
+                            folder.replace('/', '.'),
+                            MatchesSchema.class.getName(),
+                            root,
+                            root))));
     compiled = Compiled.compile(files);
   }
 
   @Test
   void everySchemaGivesClasses() {
     assertEquals("", String.join("\n", failed));
+  }
+
+  /**
+   * The same through Jakarta Validation, once as the property of another object and once by itself.
+   */
+  @Test
+  void jakartaValidationGivesTheSuitesAnswers() throws ReflectiveOperationException {
+    Binder binder = Binder.create();
+    List<String> wrong = new ArrayList<>();
+    int count = 0;
+    for (var entry : packages.entrySet()) {
+      Class<?> type = root(entry.getValue());
+      Constructor<?> holder =
+          compiled.type(entry.getValue() + ".Holder").getDeclaredConstructor(type);
+      holder.setAccessible(true);
+      for (Suite.Instance i : entry.getKey().instances()) {
+        Object read;
+        try {
+          read = binder.read(i.data(), type);
+        } catch (MisfitException e) {
+          continue;
+        }
+        Object held = holder.newInstance(read);
+        for (var validator : Validators.ALL.entrySet()) {
+          String label = entry.getKey() + " / " + i.description() + " with " + validator.getKey();
+          if (validator.getValue().validate(held).isEmpty() != (i.valid() || read == null)) {
+            wrong.add(label + " got the wrong answer");
+          }
+          if (read != null
+              && !type.isInterface()
+              && validator.getValue().validate(read).isEmpty() != i.valid()) {
+            wrong.add(label + " got the wrong answer by itself");
+          }
+          count++;
+        }
+      }
+    }
+    System.out.println(style + ", checked through Jakarta Validation: " + count);
+    assertEquals("", String.join("\n", wrong));
   }
 
   private SchemaCatalog catalog(String packageName) {

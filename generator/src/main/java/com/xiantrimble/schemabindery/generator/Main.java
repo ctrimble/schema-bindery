@@ -21,6 +21,7 @@ public final class Main {
         --draft <version>  version of documents without $schema: 4, 6, 7, 2019-09 or 2020-12
                            (default: 2020-12)
         --no-jackson       leave out Jackson's own annotations
+        --validation       add the constraint that lets Jakarta Validation check the classes
         --style <style>    mutable, for classes with getters and setters, or records
                            (default: mutable)
         --fail-on-conflict write nothing if a schema or a property can never match, and exit with 1.
@@ -46,6 +47,7 @@ public final class Main {
     Draft draft = Draft.DRAFT_2020_12;
     boolean jackson = true;
     boolean strict = false;
+    boolean validation = false;
     boolean failOnConflict = false;
     Style style = Style.MUTABLE;
     try {
@@ -57,6 +59,7 @@ public final class Main {
           case "--no-jackson" -> jackson = false;
           case "--style" -> style = style(next(args, i++));
           case "--strict-types" -> strict = true;
+          case "--validation" -> validation = true;
           case "--fail-on-conflict" -> failOnConflict = true;
           case "--help" -> {
             System.out.println(USAGE);
@@ -79,7 +82,8 @@ public final class Main {
     }
     try {
       boolean failing = failOnConflict;
-      Generator generator = new Generator(new Options(packageName, draft, jackson, strict, style));
+      Generator generator =
+          new Generator(new Options(packageName, draft, jackson, strict, style, validation));
       try (Stream<Path> files = Files.walk(input)) {
         for (Path file : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
           String name = input.relativize(file).toString().replace('\\', '/');

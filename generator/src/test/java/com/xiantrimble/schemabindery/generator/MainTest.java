@@ -71,4 +71,22 @@ class MainTest {
     assertTrue(text.toString(StandardCharsets.UTF_8).contains("Error: " + message));
     assertTrue(text.toString(StandardCharsets.UTF_8).contains("Warning: " + message));
   }
+
+  @Test
+  void onlyValidationMentionsJakartaValidation() throws IOException {
+    Files.writeString(folder.resolve("a.json"), "{\"properties\":{\"b\":{}}}");
+    Path without = folder.resolve("without");
+    Path with = folder.resolve("with");
+    assertEquals(
+        0,
+        Main.run(new String[] {"--package", "p", "--output", without.toString(), folder.toString()}));
+    assertEquals(
+        0,
+        Main.run(
+            new String[] {
+              "--package", "p", "--validation", "--output", with.toString(), folder.toString()
+            }));
+    assertFalse(Files.readString(without.resolve("p/A.java")).contains("validation"));
+    assertTrue(Files.readString(with.resolve("p/A.java")).contains("@MatchesSchema"));
+  }
 }
