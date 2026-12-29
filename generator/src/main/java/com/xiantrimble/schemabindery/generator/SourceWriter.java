@@ -668,6 +668,9 @@ final class SourceWriter {
     if (!member.from().isEmpty()) {
       property.addMember("from", "$L", Metadata.literal(member.from()));
     }
+    if (!member.also().isEmpty()) {
+      property.addMember("also", Metadata.strings(member.also()));
+    }
     if (member.nullable()) {
       property.addMember("nullable", "true");
     }

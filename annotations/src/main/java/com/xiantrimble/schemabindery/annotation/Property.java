@@ -21,6 +21,13 @@ public @interface Property {
    */
   String from() default "";
 
+  /**
+   * Where else the schema describes this property, for example in a schema that it builds on with
+   * {@code allOf}. The rules there apply too, though this member has no annotations for them. The
+   * form is that of {@link #from()}, and {@code "/properties/name"} is the class's own description.
+   */
+  String[] also() default {};
+
   /** True when {@code null} is one of the property's values. */
   boolean nullable() default false;
 }

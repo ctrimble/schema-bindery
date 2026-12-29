@@ -59,9 +59,21 @@ final class Shapes {
     this.facts = new Facts(store);
   }
 
-  /** A member of a generated class. */
+  /**
+   * A member of a generated class.
+   *
+   * @param schema the first place that describes it
+   * @param from that place as seen from the class, empty if it is the class's own
+   * @param also the other places whose description always applies
+   */
   record Member(
-      String name, JavaType type, boolean nullable, boolean required, Location schema, String from) {}
+      String name,
+      JavaType type,
+      boolean nullable,
+      boolean required,
+      Location schema,
+      String from,
+      List<String> also) {}
 
   /** A map for the properties that match a pattern. */
   record Matching(String pattern, JavaType value) {}
@@ -949,6 +961,11 @@ final class Shapes {
     Map<String, Location> own = Facts.referenceStandsAlone(schema)
         ? Map.of()
         : Facts.named(store, schema, "properties");
+    Map<String, List<Location>> described = new HashMap<>();
+    for (Location part : together(schema)) {
+      Facts.named(store, part, "properties")
+          .forEach((name, at) -> described.computeIfAbsent(name, n -> new ArrayList<>()).add(at));
+    }
     List<Member> out = new ArrayList<>();
     for (String name : names(schema)) {
       Known property = property(schema, name);
@@ -964,7 +981,11 @@ final class Shapes {
               !never && property.nullable(),
               required.contains(name),
               declared,
-              own.containsKey(name) && !key.part() ? "" : from(schema, declared)));
+              own.containsKey(name) && !key.part() ? "" : from(schema, declared),
+              described.getOrDefault(name, List.of()).stream()
+                  .filter(place -> !place.equals(declared))
+                  .map(place -> from(schema, place))
+                  .toList()));
     }
     members.put(key, out);
     return out;
@@ -1101,7 +1122,8 @@ final class Shapes {
               known.nullable(),
               false,
               declared,
-              from(key.schema(), declared)));
+              from(key.schema(), declared),
+              List.of()));
     }
     return new TuplePlan(members, item(key.schema(), REST).type());
   }
