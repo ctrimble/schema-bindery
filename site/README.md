@@ -31,6 +31,6 @@ An example is a folder:
 | `*.json` | The schemas. |
 | `example.txt` | `title`, and optionally `order` (of the files), `hide` (nested types), `keep` (annotations that are usually left out), `draft`, `strict`, `validation`, and `conflicts` if the generator should warn. |
 | `values.txt` | One JSON value to a line. `+` means that it follows the first schema, `-` that it breaks a rule, `!` that it can't be read. |
-| `use.java`, or `use.mutable.java` and `use.records.java` | Code that uses the classes. The imports of generated classes are added. What it prints is shown. |
+| `use.java`, or `use.mutable.java` and `use.records.java` | Code that uses the classes. The imports of generated classes are added. What it prints is shown. A line `//// name` starts a step. |
 
-A page shows one with `<Example name="folder" />`, short and with the whole files, and its code with `<Use name="folder" />`.
+A page shows one with `<Example name="folder" />`, short and with the whole files, and its code with `<Use name="folder" />`, or one step of it with `step="name"`.

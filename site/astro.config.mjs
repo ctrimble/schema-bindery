@@ -43,6 +43,7 @@ export default defineConfig({
           label: 'Start',
           items: [
             'start/getting-started',
+            'start/using-the-classes',
             'start/how-types-are-picked',
             'start/reading-and-checking',
             'start/jakarta-validation',

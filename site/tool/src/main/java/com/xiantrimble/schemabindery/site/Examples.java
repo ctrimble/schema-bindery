@@ -45,6 +45,12 @@ import java.util.stream.Stream;
 public final class Examples {
   private static final String PACKAGE = "com.example";
 
+  /** The line that starts a step in the code of an example. */
+  private static final Pattern STEP = Pattern.compile("(?m)^//// (\\w+)$");
+
+  /** What the program prints where a step starts. */
+  private static final String MARK = "@@step ";
+
   private static final String IMPORTS =
       """
       import com.xiantrimble.schemabindery.annotation.*;
@@ -191,8 +197,8 @@ public final class Examples {
       String imports = imports(use, catalog, documents);
       Map<String, String> sources = new TreeMap<>(generated);
       sources.put("com/example/Use.java", program(imports, use));
-      out.put("use", imports + "\n\n" + use);
-      out.put("output", run(Compiled.compile(sources, classPath()).loadClass(PACKAGE + ".Use")));
+      String output = run(Compiled.compile(sources, classPath()).loadClass(PACKAGE + ".Use"));
+      out.put("use", steps(imports + "\n\n" + use, output));
     }
     Path values = folder.resolve("values.txt");
     List<Object> read = new ArrayList<>();
@@ -323,8 +329,34 @@ public final class Examples {
         + "  static final JsonMapper mapper =\n"
         + "      JsonMapper.builder().addModule(new SchemaModule()).build();\n"
         + "  public static void main(String[] args) throws Exception {\n"
-        + use
+        + STEP.matcher(use).replaceAll("System.out.println(\"" + MARK + "$1\");")
         + "\n  }\n}\n";
+  }
+
+  /**
+   * Splits an example's code, and what it prints, into its steps. The imports go with the first
+   * one. Code without steps is one step without a name.
+   */
+  private static List<Object> steps(String code, String output) {
+    String[] codes = STEP.split(code);
+    String[] outputs = output.split(MARK + ".*\\R?", -1);
+    if (codes.length != outputs.length) {
+      throw new IllegalStateException("A step of the code doesn't run once");
+    }
+    if (codes.length == 1) {
+      return List.of(Map.of("code", code, "output", output));
+    }
+    List<Object> steps = new ArrayList<>();
+    List<String> names = STEP.matcher(code).results().map(step -> step.group(1)).toList();
+    for (int i = 1; i < codes.length; i++) {
+      String own = codes[i].strip();
+      steps.add(
+          Map.of(
+              "name", names.get(i - 1),
+              "code", i == 1 ? codes[0].strip() + "\n\n" + own : own,
+              "output", outputs[i].strip()));
+    }
+    return steps;
   }
 
   /** Runs the code of an example and returns what it prints. */
