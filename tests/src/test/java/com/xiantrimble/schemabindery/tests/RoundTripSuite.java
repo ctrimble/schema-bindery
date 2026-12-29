@@ -96,6 +96,25 @@ abstract class RoundTripSuite {
     assertEquals("", String.join("\n", failed));
   }
 
+  @Test
+  void everyTypeLeadsBackToItsSchema() {
+    List<String> wrong = new ArrayList<>();
+    int[] count = new int[1];
+    packages.forEach(
+        (c, name) -> {
+          Map<String, Object> documents = new TreeMap<>(c.others());
+          documents.put("schema.json", c.schema());
+          List<Class<?>> types =
+              compiled.all(name + ".").stream()
+                  .filter(type -> !type.getSimpleName().equals("Holder"))
+                  .toList();
+          count[0] += types.size();
+          Origins.problems(types, documents).forEach(problem -> wrong.add(c + ": " + problem));
+        });
+    System.out.println(style + ", classes followed back: " + count[0]);
+    assertEquals("", String.join("\n", wrong));
+  }
+
   /**
    * The same through Jakarta Validation, once as the property of another object and once by itself.
    */

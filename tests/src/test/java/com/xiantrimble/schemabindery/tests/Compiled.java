@@ -93,6 +93,15 @@ final class Compiled extends ClassLoader {
     return defineClass(name, bytes.toByteArray(), 0, bytes.size());
   }
 
+  /** All classes whose names start with this. */
+  List<Class<?>> all(String prefix) {
+    return classes.keySet().stream()
+        .filter(name -> name.startsWith(prefix))
+        .sorted()
+        .<Class<?>>map(this::type)
+        .toList();
+  }
+
   Class<?> type(String name) {
     try {
       return Class.forName(name, true, this);
