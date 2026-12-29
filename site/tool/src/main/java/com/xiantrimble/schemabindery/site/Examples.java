@@ -2,6 +2,7 @@ package com.xiantrimble.schemabindery.site;
 
 import com.xiantrimble.schemabindery.annotation.Catalog;
 import com.xiantrimble.schemabindery.annotation.Draft;
+import com.xiantrimble.schemabindery.annotation.JsonSchema;
 import com.xiantrimble.schemabindery.annotation.SchemaDocument;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
@@ -38,7 +39,8 @@ import java.util.stream.Stream;
  * {@code values.txt} of JSON values, and {@code use.java} or {@code use.mutable.java} and {@code
  * use.records.java} with code that uses the classes. This stops with an error, and with it the
  * site's build, when a schema gives no classes, the classes or the code don't compile, a schema
- * doesn't come back equal, or a value doesn't do what the example says.
+ * doesn't come back equal, a type doesn't lead to its schema, or a value doesn't do what the example
+ * says.
  */
 public final class Examples {
   private static final String PACKAGE = "com.example";
@@ -156,6 +158,13 @@ public final class Examples {
           }
         });
 
+    for (Class<?> document : documents) {
+      Object schema = Json.parse(schemas.get(document.getAnnotation(SchemaDocument.class).uri()));
+      for (Class<?> type : document.getDeclaredClasses()) {
+        trace(type, schema);
+      }
+    }
+
     Set<String> hidden = words(settings.get("hide"));
     Set<String> kept = words(settings.get("keep"));
     List<Object> files = new ArrayList<>();
@@ -246,6 +255,42 @@ public final class Examples {
       }
     }
     return null;
+  }
+
+  /**
+   * Follows a type and those inside it to the schemas they were made from, the way the site says
+   * that a reader can.
+   */
+  private static void trace(Class<?> type, Object document) {
+    if (type.getSimpleName().equals("Builder")) {
+      return;
+    }
+    JsonSchema made = type.getAnnotation(JsonSchema.class);
+    if (made == null) {
+      throw new IllegalStateException(type.getName() + " doesn't say which schema it comes from");
+    }
+    find(document, made.at(), type);
+    for (Class<?> inner : type.getDeclaredClasses()) {
+      trace(inner, document);
+    }
+  }
+
+  /** Follows a JSON Pointer. */
+  private static void find(Object document, String pointer, Class<?> type) {
+    Object at = document;
+    for (String step : pointer.isEmpty() ? new String[0] : pointer.substring(1).split("/", -1)) {
+      String key = step.replace("~1", "/").replace("~0", "~");
+      if (at instanceof Map<?, ?> object) {
+        at = object.get(key);
+      } else if (at instanceof List<?> list && key.matches("\\d+")) {
+        at = Integer.parseInt(key) < list.size() ? list.get(Integer.parseInt(key)) : null;
+      } else {
+        at = null;
+      }
+      if (at == null) {
+        throw new IllegalStateException(type.getName() + " points to nothing: " + pointer);
+      }
+    }
   }
 
   /** The class around everything that was made from a document. */

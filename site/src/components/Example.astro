@@ -1,26 +1,21 @@
 ---
 /**
- * An example: its schemas beside the Java that the generator made of them, in both styles, and what
- * happens to some JSON values.
+ * An example: its schemas beside the Java that the generator made of them, in both styles, short and
+ * in full, and what happens to some JSON values.
  */
 import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
-import { example, fileName, styles } from '../data/examples';
+import { example, fileName, styles, traces } from '../data/examples';
+import LeftOut from './LeftOut.astro';
 import Values from './Values.astro';
 
 interface Props {
   name: string;
-  /** Only these Java files, by name without `.java`. */
-  only?: string[];
   /** Leaves out the values. */
   noValues?: boolean;
 }
 
-const { name, only, noValues = false } = Astro.props;
+const { name, noValues = false } = Astro.props;
 const shown = example(name);
-const files = (style: 'mutable' | 'records') =>
-  shown.styles[style].files.filter(
-    (file) => file.short && (!only || only.includes(fileName(file.path).replace('.java', ''))),
-  );
 ---
 
 <div class="example">
@@ -32,19 +27,43 @@ const files = (style: 'mutable' | 'records') =>
     <div class="java">
       <Tabs syncKey="style">
         {
-          styles.map(({ style, label }) => (
-            <TabItem label={label}>
-              {files(style).map((file) => (
-                <Code code={file.short!} lang="java" title={fileName(file.path)} />
-              ))}
-            </TabItem>
-          ))
+          styles.map(({ style, label }) => {
+            const files = shown.styles[style].files;
+            const short = files.filter((file) => file.short);
+            return (
+              <TabItem label={label}>
+                <Tabs syncKey="version">
+                  <TabItem label="Short">
+                    {short.map((file) => (
+                      <Code code={file.short!} lang="java" title={fileName(file.path)} />
+                    ))}
+                    <LeftOut files={short} />
+                  </TabItem>
+                  <TabItem label="Full">
+                    <p class="left-out">
+                      The whole files, as generated. The marked lines name the schema that a type was
+                      made from: <a href="/start/getting-schemas-back/#trace-a-class">how to trace a
+                      class</a>.
+                    </p>
+                    {files.map((file) => (
+                      <div class="whole" data-pagefind-ignore>
+                        <Code
+                          code={file.full}
+                          lang="java"
+                          title={fileName(file.path)}
+                          mark={traces(file.full)}
+                        />
+                      </div>
+                    ))}
+                  </TabItem>
+                </Tabs>
+              </TabItem>
+            );
+          })
         }
       </Tabs>
     </div>
   </div>
   {!noValues && shown.values.length > 0 && <Values values={shown.values} />}
-  <p class="more">
-    Shortened for reading. <a href={`/examples/${name}/`}>See the full generated files</a>
-  </p>
+  <p class="more"><a href={`/examples/${name}/`}>This example on a page of its own</a></p>
 </div>

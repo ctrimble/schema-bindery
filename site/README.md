@@ -18,6 +18,7 @@ checked in. The build stops if
 
 - a schema gives no classes, or the classes don't compile, in either style,
 - a schema doesn't come back equal from the classes,
+- a type's annotations don't lead to the schema that it was made from,
 - a value doesn't do what the example says, or the generator warns about rules the example doesn't
   expect it to,
 - the code that uses the classes doesn't compile or fails,
@@ -32,4 +33,4 @@ An example is a folder:
 | `values.txt` | One JSON value to a line. `+` means that it follows the first schema, `-` that it breaks a rule, `!` that it can't be read. |
 | `use.java`, or `use.mutable.java` and `use.records.java` | Code that uses the classes. The imports of generated classes are added. What it prints is shown. |
 
-A page shows one with `<Example name="folder" />`, and its code with `<Use name="folder" />`.
+A page shows one with `<Example name="folder" />`, short and with the whole files, and its code with `<Use name="folder" />`.

@@ -55,3 +55,35 @@ export function example(name: string): Example {
 export function fileName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
+
+/** The annotations that say where a type comes from, then the others by name. */
+const first = ['SchemaDocument', 'JsonSchema'];
+
+/** What the short version of some files leaves out: Jackson's annotations, and which of ours. */
+export function leftOut(files: JavaFile[]): { jackson: boolean; annotations: string[] } {
+  const imported = files.flatMap((file) =>
+    [...file.full.matchAll(/^import com\.xiantrimble\.schemabindery\.(?:annotation|validation)\.(\w+);/gm)]
+      .map((match) => match[1])
+      .filter((name) => name !== 'Draft' && !new RegExp(`@${name}\\b`).test(file.short ?? '')),
+  );
+  return {
+    jackson: files.some((file) => /^import com\.fasterxml\.jackson\.annotation\./m.test(file.full)),
+    annotations: [
+      ...first.filter((name) => imported.includes(name)),
+      ...[...new Set(imported)].filter((name) => !first.includes(name)).sort(),
+    ],
+  };
+}
+
+/** The lines of a file, counted from 1, that say which schema a type was made from. */
+export function traces(code: string): { range: string }[] {
+  const lines = code.split('\n');
+  const found: { range: string }[] = [];
+  lines.forEach((line, i) => {
+    if (!/^\s*@(SchemaDocument|JsonSchema)\b/.test(line)) return;
+    let end = i;
+    if (line.trimEnd().endsWith('(')) while (lines[end].trim() !== ')') end++;
+    found.push({ range: `${i + 1}-${end + 1}` });
+  });
+  return found;
+}

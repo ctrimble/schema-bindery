@@ -173,6 +173,43 @@ h1,
   }
 }
 
+/* The switch between short and full, inside the tabs for the styles. */
+.example .java starlight-tabs starlight-tabs [role='tablist'] {
+  width: fit-content;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.25rem;
+}
+
+.example .java starlight-tabs starlight-tabs [role='tab'] {
+  padding: 0.3rem 0.9rem;
+  border-radius: 0.2rem;
+  box-shadow: none;
+  font-size: var(--sl-text-sm);
+}
+
+.example .java starlight-tabs starlight-tabs [role='tab'][aria-selected='true'] {
+  background: var(--sl-color-gray-6);
+}
+
+.left-out {
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+}
+
+.example .left-out {
+  margin-top: 0.75rem;
+}
+
+.example .whole {
+  margin-top: 1rem;
+}
+
+/* A whole file scrolls in place, so its schema stays in view. */
+.example .whole pre {
+  max-height: min(40rem, 75vh);
+  overflow: auto;
+}
+
 .example .more {
   margin-top: 0.75rem;
   color: var(--sl-color-gray-3);
@@ -390,6 +427,53 @@ red-threads svg {
   margin: 0;
   padding: 0.6rem 1.25rem 1.1rem;
   overflow-x: auto;
+}
+
+.sheet pre[hidden] {
+  display: none;
+}
+
+.sheet .whole {
+  max-height: 34rem;
+  overflow-y: auto;
+}
+
+.sheet .versions {
+  float: right;
+  margin-top: -0.2rem;
+}
+
+.sheet .versions button {
+  padding: 0.15rem 0.7rem;
+  border: 1px solid var(--sheet-quiet);
+  background: transparent;
+  color: var(--sheet-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sheet .versions button:first-child {
+  border-radius: 0.25rem 0 0 0.25rem;
+}
+
+.sheet .versions button:last-child {
+  border-inline-start: 0;
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.sheet .versions [aria-pressed='true'] {
+  background: var(--sheet-mark);
+  font-weight: 600;
+}
+
+.sheet .left-out {
+  margin: 0;
+  padding: 0 1.25rem 1rem;
+  color: var(--sheet-quiet);
+}
+
+.sheet .left-out code {
+  font-size: inherit;
 }
 
 .sheet code {
