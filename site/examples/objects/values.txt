@@ -1,0 +1,3 @@
++ {"id": "D-1", "to": {"city": "Phoenix"}, "gate": 4}
+- {"id": "D-1"}
+- {"id": "D-1", "to": {"city": "Phoenix", "zip": "85001"}}

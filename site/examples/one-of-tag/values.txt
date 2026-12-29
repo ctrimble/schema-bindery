@@ -1,0 +1,3 @@
++ {"change": {"kind": "insert", "text": "Hello"}}
++ {"change": {"kind": "delete", "length": 5}}
+- {"change": {"kind": "delete", "text": "Hello"}}

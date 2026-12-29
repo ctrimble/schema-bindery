@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": ["title"]
+      },
+      "minItems": 1,
+      "maxItems": 500
+    },
+    "ratings": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "contains": {
+        "minimum": 4
+      },
+      "minContains": 2
+    }
+  },
+  "required": ["tracks"]
+}

@@ -1,0 +1,29 @@
+---
+/** Code that uses an example's classes, in both styles, and what it prints. The build runs it. */
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+import { example, styles } from '../data/examples';
+
+interface Props {
+  name: string;
+}
+
+const { name } = Astro.props;
+const shown = example(name);
+if (!shown.styles.mutable.use) {
+  throw new Error(`Example ${name} has no code that uses it`);
+}
+---
+
+<div class="use">
+  <Tabs syncKey="style">
+    {
+      styles.map(({ style, label }) => (
+        <TabItem label={label}>
+          <Code code={shown.styles[style].use!} lang="java" />
+          <p class="prints">This prints:</p>
+          <Code code={shown.styles[style].output!} lang="text" />
+        </TabItem>
+      ))
+    }
+  </Tabs>
+</div>

@@ -1,0 +1,38 @@
+---
+title: Conflicting rules
+description: The generator warns about rules that can't all hold.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Warnings from '../../../components/Warnings.astro';
+
+## What a warning says
+
+Schemas that are combined can get in each other's way. A class made from them would never hold a valid
+value, or have a property that can never be there. The generator says so, and names the rules:
+
+<Warnings name="conflicts" />
+
+This is the schema. A level can't be at least 10 and at most 5, and the closed schema that it builds
+on doesn't know `color`:
+
+<Example name="conflicts" />
+
+You still get the classes, and the schema that comes back is the same.
+
+## Make it an error
+
+With `--fail-on-conflict` the generator writes nothing if there is a conflict, and exits with 1.
+
+## What it finds
+
+- Types, ranges, lengths and counts that exclude each other.
+- Lists of values that all break another rule.
+- A property that one schema describes or requires and another shuts out with
+  `"additionalProperties": false`.
+
+It follows references, nested `allOf`s, and an `anyOf` or `oneOf` if none of its options can match.
+
+It only warns about what is certain. It says nothing about two patterns that exclude each other, for
+example, or about a schema that is just `false`, since that looks deliberate.

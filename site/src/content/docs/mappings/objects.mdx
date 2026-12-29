@@ -1,0 +1,37 @@
+---
+title: Objects
+description: An object becomes a class with a member for each property. Everything else goes in a map.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+## Properties
+
+Each entry in `properties` becomes a member, in the schema's order. An object inside an object
+becomes a class inside the class.
+
+<Example name="objects" />
+
+- `required` is [checked](/start/reading-and-checking/). It doesn't change the type, so a getter can
+  still return `null`.
+- A property that isn't in the schema is allowed unless the schema says otherwise. It lands in
+  `otherProperties` and is written again.
+- `"additionalProperties": false` leaves that map out. Another name breaks the rule, and is kept with
+  [what doesn't fit](/start/reading-and-checking/#what-a-member-cant-hold).
+
+## Other properties
+
+A schema in `additionalProperties` gives the map its value type. Each pattern in
+`patternProperties` gets a map of its own. An object that has only `additionalProperties` is a plain
+`Map`, like `counts` here.
+
+<Example name="maps" />
+
+<Use name="maps" />
+
+`propertyNames`, `minProperties` and `maxProperties` are checked and don't change the type.
+
+[Rules that depend on other properties](/mappings/conditions/#dependencies) have a page of their own,
+and so does [closing an object that is built from several schemas](/mappings/all-of/#closing-the-result).

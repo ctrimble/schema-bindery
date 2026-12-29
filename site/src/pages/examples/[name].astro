@@ -1,0 +1,52 @@
+---
+/** An example's schemas and everything the generator made of them. */
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Values from '../../components/Values.astro';
+import { type Example, examples, styles } from '../../data/examples';
+
+export function getStaticPaths() {
+  return Object.entries(examples).map(([name, shown]) => ({ params: { name }, props: { shown } }));
+}
+
+interface Props {
+  shown: Example;
+}
+
+const { shown } = Astro.props;
+---
+
+<StarlightPage
+  frontmatter={{
+    title: shown.title,
+    description: 'The schemas and every generated file, as the generator wrote them.',
+    tableOfContents: false,
+    prev: false,
+    next: false,
+    pagefind: false,
+  }}
+>
+  <h2 id="schemas">Schemas</h2>
+  {shown.schemas.map((schema) => <Code code={schema.text} lang="json" title={schema.name} />)}
+  <h2 id="generated">Generated files</h2>
+  <Tabs syncKey="style">
+    {
+      styles.map(({ style, label }) => (
+        <TabItem label={label}>
+          {shown.styles[style].files.map((file) => (
+            <Code code={file.full} lang="java" title={file.path} />
+          ))}
+        </TabItem>
+      ))
+    }
+  </Tabs>
+  {
+    shown.values.length > 0 && (
+      <>
+        <h2 id="values">Reading some values</h2>
+        <Values values={shown.values} />
+      </>
+    )
+  }
+  <p><a href="/examples/">All examples</a></p>
+</StarlightPage>

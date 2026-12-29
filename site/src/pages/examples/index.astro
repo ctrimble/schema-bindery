@@ -1,0 +1,25 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { examples } from '../../data/examples';
+
+const sorted = Object.entries(examples).sort(([, a], [, b]) => a.title.localeCompare(b.title));
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'All examples',
+    description:
+      'Every example on this site, with its schemas and the full generated files in both styles.',
+    tableOfContents: false,
+  }}
+>
+  <ul>
+    {
+      sorted.map(([name, shown]) => (
+        <li>
+          <a href={`/examples/${name}/`}>{shown.title}</a>
+        </li>
+      ))
+    }
+  </ul>
+</StarlightPage>

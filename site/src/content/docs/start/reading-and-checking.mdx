@@ -1,0 +1,58 @@
+---
+title: Reading and checking
+description: Reading takes what it can. A separate check lists every rule that an object breaks.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+## Reading takes what it can
+
+A value that breaks a rule still becomes an object, so you can look at it, repair it or show what is
+wrong. Only a value of the wrong kind as a whole, such as a list where the class is for an object,
+can't be read.
+
+<Example name="checking" />
+
+`validate` lists every broken rule: where in the value, what is wrong, and which rule of the schema.
+It works for objects that were read and for those you make in Java.
+
+<Use name="checking" />
+
+## What a member can't hold
+
+`age` is an `Integer`, so it can't hold `"seven"`. The member stays empty, and the original goes in
+`unfitValues`, under its place in the object. It is found by the check, and it is still there if you
+write the object with the check turned off. Putting a new value in the member replaces it.
+
+The same happens to an unknown value of an enum, and to a property that the schema forbids. In a list,
+the item is `null`, so the others keep their places. Every generated class has this map. The other
+examples leave it out.
+
+## Writing refuses what is broken
+
+An object that breaks a rule isn't written, until it is repaired:
+
+<Use name="refusing" />
+
+## Change what is refused
+
+A `Binder` holds the settings. Give one to the module:
+
+| Setting | What it does |
+|---|---|
+| `Binder.create()` | Reads what it can, and refuses to write what breaks a rule. |
+| `.checkOnRead(true)` | Refuses broken values on reading too. |
+| `.checkOnWrite(false)` | Writes objects as they are. |
+
+Jackson throws its own exception, with a `SchemaViolationException` as the cause that lists all the
+problems:
+
+<Use name="refusing-on-reading" />
+
+## Without the module
+
+The classes carry Jackson's own annotations too, so simple ones work with a plain mapper. Then no
+rules are checked, what doesn't fit isn't kept, and an explicit `null` is left out. A class that needs
+the module, such as one for a tuple, fails with a message that says so.

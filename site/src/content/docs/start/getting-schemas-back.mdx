@@ -1,0 +1,39 @@
+---
+title: Getting the schemas back
+description: Every keyword is an annotation on the generated classes, so the schemas can be put together again.
+tableOfContents: false
+---
+
+import Use from '../../../components/Use.astro';
+
+## Whole schemas
+
+`SchemaCatalog` reads the annotations of the compiled classes and gives back the schema of a class or
+of a whole document. `Schemas` is generated along with your classes.
+
+<Use name="first" />
+
+The build of this site does this for every example, and stops if a schema comes back different.
+
+## Single keywords
+
+Each keyword has an annotation of its own, which ordinary reflection reads:
+
+```java
+Book.class.getDeclaredField("isbn").getAnnotation(Pattern.class).value();
+```
+
+A schema inside a keyword that has no class of its own, such as an `if`, is JSON text in the keyword's
+annotation. [Every keyword](/reference/keywords/) lists the annotations.
+
+## What "the same" means
+
+The schema that comes back holds the same information as the one that went in:
+
+- **Kept:** every keyword and value, `$comment`, keywords that no draft knows, the order of arrays,
+  whether a schema was written in place or as a `$ref`, and older spellings such as `definitions` and
+  `id`.
+- **Not kept:** whitespace, the order of keys, and different spellings of the same string or number,
+  such as `\u0041` for `A` or `1e2` for `1E+2`.
+
+`Json.normalize` writes a schema in one fixed form, so two of them can be compared as text.

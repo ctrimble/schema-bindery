@@ -1,0 +1,4 @@
++ {"kind": "disk", "path": "/data"}
++ {"kind": "network", "host": "nas"}
++ {"kind": "network", "host": "nas", "path": 5}
+- {"kind": "disk"}

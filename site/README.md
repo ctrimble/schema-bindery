@@ -1,0 +1,35 @@
+# The website
+
+Shows how JSON Schema maps to Java. It is built with [Astro Starlight](https://starlight.astro.build).
+
+```sh
+npm ci
+npm run build     # into dist/
+npm run dev       # while writing
+```
+
+Needs Node 22, Java 17 and Maven.
+
+## The examples
+
+Every Java file on the site comes from running the generator of this checkout. `npm run build` does
+that first: `tool/` goes through the folders in `examples/` and writes `src/generated/`, which isn't
+checked in. The build stops if
+
+- a schema gives no classes, or the classes don't compile, in either style,
+- a schema doesn't come back equal from the classes,
+- a value doesn't do what the example says, or the generator warns about rules the example doesn't
+  expect it to,
+- the code that uses the classes doesn't compile or fails,
+- a link on the site leads nowhere, or a keyword of a meta-schema is missing from the table.
+
+An example is a folder:
+
+| File | What it holds |
+|---|---|
+| `*.json` | The schemas. |
+| `example.txt` | `title`, and optionally `order` (of the files), `hide` (nested types), `keep` (annotations that are usually left out), `draft`, `strict`, `validation`, and `conflicts` if the generator should warn. |
+| `values.txt` | One JSON value to a line. `+` means that it follows the first schema, `-` that it breaks a rule, `!` that it can't be read. |
+| `use.java`, or `use.mutable.java` and `use.records.java` | Code that uses the classes. The imports of generated classes are added. What it prints is shown. |
+
+A page shows one with `<Example name="folder" />`, and its code with `<Use name="folder" />`.

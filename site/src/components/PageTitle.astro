@@ -1,0 +1,19 @@
+---
+/** The page's title, and links to its sections on wide pages that have no contents beside them. */
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+
+const { headings, toc, entry } = Astro.locals.starlightRoute;
+const sections = toc ? [] : headings.filter((heading) => heading.depth === 2);
+---
+
+<Default><slot /></Default>
+{entry.data.description && <p class="lead">{entry.data.description}</p>}
+{
+  sections.length > 1 && (
+    <nav class="sections" aria-label="On this page">
+      {sections.map((section) => (
+        <a href={`#${section.slug}`}>{section.text}</a>
+      ))}
+    </nav>
+  )
+}

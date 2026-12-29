@@ -1,0 +1,4 @@
++ {"name": "Ada", "age": 36}
+- {"name": "", "age": 7}
+- {"name": "Ada", "age": "seven"}
+! ["Ada", 36]

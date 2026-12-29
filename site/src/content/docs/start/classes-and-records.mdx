@@ -1,0 +1,31 @@
+---
+title: Classes and records
+description: "The generator writes mutable classes or records. Both carry the same annotations and give back the same schemas."
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+## Pick a style
+
+Mutable classes with getters and setters are the default. `--style records` gives records, each with
+a builder. Every example on this site shows both, and remembers the one you pick.
+
+<Example name="nullable" />
+
+## Absent or null
+
+A getter returns `null` both for a property that isn't there and for one that is `null`. Where the
+schema allows a `null` on an optional property, the classes also tell the two apart. A mutable class
+has `hasNickname()` and `unsetNickname()`. A record has a set of names, `explicitNulls`, and its
+builder writes a `null` when you pass one.
+
+<Use name="nullable" />
+
+## Other differences
+
+- A new mutable object, or a new builder, starts with the values that a required `const` fixes.
+- A record copies its lists and maps, and they can't be changed.
+- An object with more than 240 properties stays a mutable class, because Java limits the size of a
+  record.

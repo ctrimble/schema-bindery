@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "oneOf": [
+        {
+          "const": "full",
+          "description": "Copies every file."
+        },
+        {
+          "const": "changed",
+          "description": "Copies the files that changed since the last backup."
+        }
+      ]
+    },
+    "level": {
+      "anyOf": [
+        {
+          "const": 0,
+          "title": "Off"
+        },
+        {
+          "const": 9,
+          "title": "Smallest"
+        }
+      ]
+    }
+  }
+}

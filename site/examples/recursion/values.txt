@@ -1,0 +1,2 @@
++ {"name": "src", "folders": [{"name": "main", "folders": [{"name": "java"}]}]}
+- {"name": "src", "folders": [{"folders": []}]}

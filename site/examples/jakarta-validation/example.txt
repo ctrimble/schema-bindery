@@ -1,0 +1,3 @@
+title: A class for Jakarta Validation
+validation: true
+keep: MatchesSchema

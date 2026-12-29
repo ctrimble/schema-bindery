@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A customer",
+  "description": "Someone who has bought something.",
+  "x-table": "customers",
+  "$comment": "Kept in step with the database.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "readOnly": true,
+      "x-column": {
+        "name": "customer_id",
+        "key": true
+      }
+    },
+    "name": {
+      "type": "string",
+      "title": "Full name",
+      "examples": ["Ada Lovelace"]
+    },
+    "fax": {
+      "type": "string",
+      "deprecated": true
+    },
+    "locale": {
+      "type": "string",
+      "default": "en"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+---
+/** JSON values, each with what checking the object read from it says. */
+import type { Value } from '../data/examples';
+
+interface Props {
+  values: Value[];
+}
+
+const { values } = Astro.props;
+---
+
+<ul class="values not-content">
+  {
+    values.map(({ json, result, problems }) => (
+      <li class={result}>
+        <code>{json}</code>
+        {result === 'fits' && <p>Follows the schema</p>}
+        {result === 'broken' &&
+          problems.map(({ at, message }) => (
+            <p>
+              Breaks a rule: {at ? <code>{at}</code> : 'the value'} {message}
+            </p>
+          ))}
+        {result === 'unreadable' && problems.map(({ message }) => <p>Can't be read: {message}</p>)}
+      </li>
+    ))
+  }
+</ul>

@@ -1,0 +1,23 @@
+---
+title: not
+description: Java has no type for "anything but". The rule narrows the type where it can, and is always checked.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+
+## A type that is ruled out
+
+If `not` rules out a kind of JSON value, that kind is gone from the Java type. When one kind is left,
+the type is simply that one:
+
+<Example name="not-type" />
+
+When several are left, it is a sealed interface over them, as `value` is here.
+
+## Values and combinations
+
+`not` can also rule out certain values, or properties that can't be used together. Those don't change
+the type.
+
+<Example name="not" />

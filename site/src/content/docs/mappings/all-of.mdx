@@ -1,0 +1,41 @@
+---
+title: allOf
+description: A class that builds on other schemas has all their properties, and shares an interface with each of them.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+## One class, shared interfaces
+
+A schema can build on any number of others, and Java allows one superclass. So nothing is inherited.
+The class gets all the properties, however deep the `allOf`s are nested. Each schema that others build
+on gets an interface with its getters.
+
+<Example name="all-of" />
+
+That lets code work with anything that has a total:
+
+<Use name="all-of" />
+
+The interface is left out in two cases:
+
+- A class gives an inherited property a type that can't stand in for the original one.
+- Two definitions build on each other. Java would see a circle.
+
+## Definitions in the same file
+
+It works the same way when a document builds on one of its own definitions. All the types are side by
+side in the document's class.
+
+<Example name="all-of-inside" />
+
+## Closing the result
+
+`"additionalProperties": false` only knows the `properties` beside it, so it shuts out what comes
+from an `allOf`. The generator [warns](/reference/conflicting-rules/) when that makes a property
+impossible. `unevaluatedProperties`, since 2019-09, looks at all of them. Both are checked to the
+letter.
+
+<Example name="closed" />

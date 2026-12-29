@@ -1,0 +1,3 @@
+title: A document that names no version
+draft: DRAFT_7
+keep: SchemaDocument

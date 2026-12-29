@@ -1,0 +1,4 @@
++ {"status": "in-progress", "priority": 2}
++ {"status": "open", "priority": "urgent"}
++ {"priority": null}
+- {"status": "closed"}

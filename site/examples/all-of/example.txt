@@ -1,0 +1,2 @@
+title: Building on two schemas
+order: invoice.json, dated.json, priced.json

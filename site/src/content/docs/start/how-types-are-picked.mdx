@@ -1,0 +1,67 @@
+---
+title: How types are picked
+description: A schema says what a value must not break. A Java type says what a value is. This is how one becomes the other.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+
+## What is left
+
+The generator works out what a schema rules out, and picks the narrowest Java type that covers what
+is left. It does this for each kind of JSON value: null, boolean, integer, other number, string,
+array and object.
+
+`allOf` narrows what is left, `anyOf` widens it, and `not` turns it around. The same goes for every
+property and every position in an array.
+
+So a type only promises what the schema guarantees. A rule that Java can't express, such as
+`pattern`, is left to [a check](/start/reading-and-checking/). Every rule ends up in one of three places:
+
+- **In the type:** `"type": "integer"` with a small `maximum` is an `Integer`.
+- **In a check:** `"minLength": 1` stays a `String`, and the check reports an empty one.
+- **In an annotation:** every keyword has one, including those that neither shape the type nor get
+  checked, such as `title`.
+
+## Three shortcuts
+
+Read strictly, many schemas allow more than their authors meant. Three shortcuts give the type
+that people expect:
+
+- A schema with `properties` but no `"type": "object"` is taken to be about objects.
+- An `integer` with no bounds is a `Long`.
+- A property that only a `then`, an `else` or a dependency names has [the type it gets
+  there](/mappings/conditions/).
+
+<Example name="usual-types" />
+
+`--strict-types` turns them off. The same schema also accepts `"hello"`, since `properties` says
+nothing about strings, so its strict type can only hold an `Object`:
+
+<Example name="strict-types" noValues />
+
+The shortcuts change only the Java type. The checks and the schema you get back stay the same.
+
+## Files and names
+
+Each document becomes one Java file, with a class around everything that was made from it. The class
+for the document itself and those for its definitions are side by side in there. A type written in
+place, such as an enum on one property, is inside the class it belongs to.
+
+- The file is named after the document: `order.json` and `order.schema.json` both give `OrderSchema`,
+  with `Order` inside it.
+- A schema in `$defs` or `definitions` is named after its key: `OrderSchema.Address`. Two documents can
+  use the same key, since each has a class of its own.
+- A nested object is named after its property, and an item of a list after the list, as `LinesItem`.
+- An option of `oneOf` or `anyOf` is named after its `title`, its tag or a property that only it
+  requires. Without any of those it is `Option1`, `Option2` and so on.
+
+Names that Java can't spell are changed, and the annotation keeps the JSON name:
+
+<Example name="names" />
+
+## The same in, the same out
+
+The same schemas give the same files, byte for byte. There are no dates or paths in them, and the
+order of the input files doesn't matter. Members follow the order of `properties`. If the output
+changes, the information changed.

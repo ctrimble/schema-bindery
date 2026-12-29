@@ -1,0 +1,41 @@
+---
+title: Enums and constants
+description: A fixed set of values becomes a Java enum, however the schema spells it.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+## A list of values
+
+`enum` becomes a Java enum. Each constant holds its JSON value, so the values can be of different
+types. A `null` in the list gives no constant. It makes the member nullable.
+
+<Example name="enums" />
+
+## Constants with descriptions
+
+`enum` has no room to describe its values, so many schemas write a `oneOf` or `anyOf` of constants
+instead. That is an enum too. Each `title` and `description` becomes the constant's Javadoc, and a
+constant that isn't a string is named after its `title`.
+
+<Example name="described-constants" />
+
+## Known strings or any other
+
+Some schemas list the usual values and allow any other string. That becomes a small class around a
+string, with a constant for each known value. Two with the same text are equal, wherever they came
+from.
+
+<Example name="known-strings" />
+
+<Use name="known-strings" />
+
+## A single value
+
+`const` gives the type of its value. If the property is required, a new object starts with it.
+
+<Example name="const" />
+
+<Use name="const" />

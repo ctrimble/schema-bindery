@@ -1,0 +1,39 @@
+---
+title: Arrays and tuples
+description: One schema for all items gives a list. A schema for each position gives a class.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+## Lists
+
+`items` gives the type of the list. The other rules are checked.
+
+<Example name="arrays" />
+
+`uniqueItems` gives a `List` and not a `Set`, because a `Set` could lose the order.
+
+`contains` asks for at least one item that fits, and `minContains` and `maxContains` change how many.
+
+## Tuples
+
+When each position has a schema of its own, the array becomes a class with a member for each
+position. A position is named after its `title`, or `item1`, `item2` and so on. Items after the last
+position go in `remainingItems`. The JSON is still an array.
+
+If all the positions have the same type, a `List` says as much, so that is the type. `start` is one.
+
+<Example name="tuples" />
+
+<Use name="tuples" />
+
+Drafts differ in how they write this. Both forms give the same classes:
+
+| | Positions | The rest |
+|---|---|---|
+| 2020-12 | `prefixItems` | `items` |
+| Draft 4 to 2019-09 | `items` with a list | `additionalItems` |
+
+`unevaluatedItems` is checked and doesn't change the type.

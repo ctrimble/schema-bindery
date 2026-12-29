@@ -1,0 +1,2 @@
+title: An order
+order: order.schema.json, common/customer.json

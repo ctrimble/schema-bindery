@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "value": {
+      "not": {
+        "type": ["object", "array", "null"]
+      }
+    },
+    "name": {
+      "type": "string",
+      "not": {
+        "enum": ["id", "key"]
+      }
+    },
+    "only": {
+      "type": "string"
+    },
+    "except": {
+      "type": "string"
+    }
+  },
+  "not": {
+    "required": ["only", "except"]
+  }
+}

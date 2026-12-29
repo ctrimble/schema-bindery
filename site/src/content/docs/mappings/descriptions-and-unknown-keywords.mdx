@@ -1,0 +1,25 @@
+---
+title: Descriptions and unknown keywords
+description: Titles and descriptions become Javadoc. Keywords that no draft knows are kept as they are.
+tableOfContents: false
+---
+
+import Example from '../../../components/Example.astro';
+import Use from '../../../components/Use.astro';
+
+<Example name="unknown-keywords" />
+
+## Descriptions
+
+- `title` and `description` become Javadoc.
+- `deprecated` also puts Java's `@Deprecated` on the property's accessors.
+- `default` is kept but not filled in. The schema doesn't say that a missing value should become the
+  default.
+- `examples`, `readOnly`, `writeOnly` and `$comment` are kept.
+
+## Unknown keywords
+
+A keyword that no draft knows is kept in `@Keyword`, with its value as JSON text. So your own
+extensions are there at run time:
+
+<Use name="unknown-keywords" />

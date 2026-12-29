@@ -1,0 +1,3 @@
++ {"files": "*.md"}
++ {"files": ["*.md", "*.txt"]}
+- {"files": 5}

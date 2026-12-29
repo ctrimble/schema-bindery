@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "sensor": {
+      "type": "string"
+    },
+    "count": {
+      "type": "integer"
+    },
+    "celsius": {
+      "type": "number"
+    },
+    "valid": {
+      "type": "boolean"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "raw": {}
+  }
+}

@@ -1,0 +1,48 @@
+---
+/** The table of every keyword, with the drafts that have it and the page that covers it. */
+import { drafts, groups } from '../data/keywords';
+---
+
+<div class="keywords">
+  {
+    groups.map(({ group, keywords }) => (
+      <>
+        <h2 id={group.toLowerCase().replaceAll(' ', '-')}>{group}</h2>
+        <table class="stack">
+          <thead>
+            <tr>
+              <th>Keyword</th>
+              <th>Drafts</th>
+              <th>In Java</th>
+              <th>Annotation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {keywords.map((keyword) => (
+              <tr>
+                <td data-label="Keyword">
+                  <a href={keyword.link}>
+                    <code>{keyword.name}</code>
+                  </a>
+                </td>
+                <td data-label="Drafts">
+                  <ul class="drafts not-content">
+                    {drafts
+                      .filter((d) => keyword.drafts.includes(d) || keyword.replaced.includes(d))
+                      .map((draft) => (
+                        <li class:list={{ replaced: !keyword.drafts.includes(draft) }}>{draft}</li>
+                      ))}
+                  </ul>
+                </td>
+                <td data-label="In Java">{keyword.effect}</td>
+                <td data-label="Annotation">
+                  <code>@{keyword.annotation}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>
+    ))
+  }
+</div>

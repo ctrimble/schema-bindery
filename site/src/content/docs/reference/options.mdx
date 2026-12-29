@@ -1,0 +1,19 @@
+---
+title: Options
+description: The generator's command line.
+tableOfContents: false
+---
+
+import Options from '../../../components/Options.astro';
+
+<Options />
+
+Run it through Maven from the project's folder, with the options in `exec.args`:
+
+```sh
+mvn -q -pl generator exec:java \
+  -Dexec.args="--package com.example --style records --output out schemas"
+```
+
+The generator stops with an error if a document isn't JSON or if a reference leads nowhere. The
+message names the file.
