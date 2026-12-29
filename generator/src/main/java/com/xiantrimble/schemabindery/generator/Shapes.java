@@ -37,9 +37,6 @@ import java.util.function.Function;
  * {@code integer} without bounds is a {@code Long}. Strict types leave both out.
  */
 final class Shapes {
-  /** Turn this off to have {@code allOf} always copy properties and never extend a class. */
-  static final boolean INHERIT = true;
-
   private static final Set<String> SHAPING =
       Set.of("enum", "const", "properties", "patternProperties", "items", "prefixItems");
   private static final EnumSet<Kind> VALUES = EnumSet.complementOf(EnumSet.of(Kind.NULL));
@@ -50,14 +47,13 @@ final class Shapes {
   private final Map<Location, JavaType> answers = new HashMap<>();
   private final Map<Location, JavaType> contents = new HashMap<>();
   private final Map<Location, JavaType> guesses = new HashMap<>();
+  private final Map<Key, List<Member>> members = new HashMap<>();
   private Set<Location> used = new HashSet<>();
 
   private final boolean strict;
-  private final boolean records;
 
   Shapes(SchemaStore store, Options options) {
     this.strict = options.strictTypes();
-    this.records = options.style() == Style.RECORDS;
     this.store = store;
     this.facts = new Facts(store);
   }
@@ -72,11 +68,11 @@ final class Shapes {
   /**
    * A class with a member per property.
    *
-   * @param base the class to extend. A record can't, so it repeats the members and shares an
-   *     interface with the base instead.
+   * @param bases the classes it builds on. It repeats their members and can share an interface with
+   *     each.
    */
   record ObjectPlan(
-      Generated base, List<Member> members, List<Matching> matching, JavaType others) {}
+      List<Generated> bases, List<Member> members, List<Matching> matching, JavaType others) {}
 
   /** A class with a member per position. */
   record TuplePlan(List<Member> positions, JavaType rest) {}
@@ -886,38 +882,39 @@ final class Shapes {
 
   ObjectPlan objectPlan(Key key) {
     Location schema = key.schema();
-    Generated base = INHERIT && !key.part() ? base(schema) : null;
-    boolean extend = base != null && !records;
-    Set<String> inherited = extend ? names(base.key().schema()) : Set.of();
+    return new ObjectPlan(
+        key.part() ? List.of() : bases(key), members(key), matching(schema), others(schema));
+  }
+
+  private List<Member> members(Key key) {
+    List<Member> known = members.get(key);
+    if (known != null) {
+      return known;
+    }
+    Location schema = key.schema();
     Set<String> required = required(schema);
     Map<String, Location> own = Facts.referenceStandsAlone(schema)
         ? Map.of()
         : Facts.named(store, schema, "properties");
-    List<Member> members = new ArrayList<>();
+    List<Member> out = new ArrayList<>();
     for (String name : names(schema)) {
-      if (inherited.contains(name)) {
-        continue;
-      }
-      Known known = property(schema, name);
-      boolean never = known.type() instanceof JavaType.Never && !known.nullable();
+      Known property = property(schema, name);
+      boolean never = property.type() instanceof JavaType.Never && !property.nullable();
       if (never && !own.containsKey(name)) {
         continue;
       }
       Location declared = own.containsKey(name) ? own.get(name) : declaration(schema, name);
-      members.add(
+      out.add(
           new Member(
               name,
-              never ? JavaType.ANY : known.type(),
-              !never && known.nullable(),
+              never ? JavaType.ANY : property.type(),
+              !never && property.nullable(),
               required.contains(name),
               declared,
               own.containsKey(name) && !key.part() ? "" : from(schema, declared)));
     }
-    return new ObjectPlan(
-        base,
-        members,
-        extend ? List.of() : matching(schema),
-        extend ? JavaType.NEVER : others(schema));
+    members.put(key, out);
+    return out;
   }
 
   /** The first place that declares a property. */
@@ -944,89 +941,41 @@ final class Shapes {
   }
 
   /**
-   * The class to extend, or {@code null}.
+   * The classes that a schema builds on, with {@code allOf} or with keywords beside a {@code $ref}.
    *
-   * <p>A class can extend another when it only adds to it: the schema refers to exactly one other
-   * object, and gives none of its properties a different type.
+   * <p>They count if the schema has all their properties, with types that can stand in for theirs.
    */
-  private Generated base(Location schema) {
-    if (Facts.referenceStandsAlone(schema)) {
-      return null;
-    }
-    List<Location> targets = new ArrayList<>(Facts.references(store, schema));
-    for (Location branch : Facts.list(store, schema, "allOf")) {
-      if (branch.map() == null) {
-        continue;
-      }
-      List<Location> inner = Facts.references(store, branch);
-      if (inner.isEmpty()) {
-        // A branch that refers to nothing itself may still do so further down.
-        if (together(branch).stream().anyMatch(part -> !Facts.references(store, part).isEmpty())) {
-          return null;
-        }
-      } else if (Facts.referenceStandsAlone(branch) || !shapes(branch)) {
-        targets.addAll(inner);
-      } else {
-        return null;
+  private List<Generated> bases(Key key) {
+    Set<Location> targets = new LinkedHashSet<>();
+    references(key.schema(), targets, new HashSet<>());
+    Map<String, JavaType> types = new HashMap<>();
+    members(key).forEach(member -> types.put(member.name(), member.type()));
+    Set<Generated> out = new LinkedHashSet<>();
+    for (Location target : targets) {
+      if (typeOf(target) instanceof Generated base
+          && base.form() == Form.OBJECT
+          && !base.key().part()
+          && !base.key().equals(key)
+          && members(base.key()).stream()
+              .allMatch(
+                  theirs ->
+                      theirs.type() instanceof JavaType.Any && types.containsKey(theirs.name())
+                          || theirs.type().equals(types.get(theirs.name())))) {
+        out.add(base);
       }
     }
-    if (targets.size() != 1
-        || !(typeOf(targets.get(0)) instanceof Generated base)
-        || base.form() != Form.OBJECT
-        || base.key().part()
-        || contains(base.key().schema(), schema)
-        || contains(schema, base.key().schema())) {
-      return null;
-    }
-    Location parent = base.key().schema();
-    Set<String> parentNames = names(parent);
-    for (Location part : together(schema)) {
-      boolean fromParent = together(parent).contains(part);
-      if (!fromParent
-          && (!Facts.named(store, part, "patternProperties").isEmpty()
-              || part.map().containsKey("additionalProperties"))) {
-        return null;
-      }
-    }
-    if (!(others(parent) instanceof JavaType.Any)) {
-      return null;
-    }
-    Set<String> own = Facts.named(store, schema, "properties").keySet();
-    for (String name : parentNames) {
-      // A property that is described again needs a member here, to hold the new description.
-      if (own.contains(name) || !property(schema, name).equals(property(parent, name))) {
-        return null;
-      }
-    }
-    return dependsOn(parent, schema, new HashSet<>()) ? null : base;
+    return List.copyOf(out);
   }
 
-  /** Java doesn't let a class extend one that is nested in it, or in one that extends it. */
-  private boolean dependsOn(Location type, Location on, Set<Location> seen) {
-    if (type.equals(on) || contains(on, type)) {
-      return true;
+  /** What a schema refers to itself, or in an {@code allOf}, however deep that is nested. */
+  private void references(Location schema, Set<Location> out, Set<Location> seen) {
+    if (schema.map() == null || !seen.add(schema)) {
+      return;
     }
-    if (!seen.add(type)) {
-      return false;
+    out.addAll(Facts.references(store, schema));
+    if (!Facts.referenceStandsAlone(schema)) {
+      Facts.list(store, schema, "allOf").forEach(branch -> references(branch, out, seen));
     }
-    List<Location> next = new ArrayList<>(Facts.references(store, type));
-    Facts.list(store, type, "allOf").stream()
-        .filter(branch -> branch.map() != null)
-        .forEach(branch -> next.addAll(Facts.references(store, branch)));
-    String pointer = type.pointer();
-    while (!pointer.isEmpty()) {
-      pointer = pointer.substring(0, pointer.lastIndexOf('/'));
-      if (pointer.isEmpty()) {
-        next.add(type.document().location());
-      }
-    }
-    return next.stream().filter(l -> l.map() != null).anyMatch(l -> dependsOn(l, on, seen));
-  }
-
-  private static boolean contains(Location outer, Location inner) {
-    return outer.document() == inner.document()
-        && (inner.pointer().equals(outer.pointer())
-            || inner.pointer().startsWith(outer.pointer() + "/"));
   }
 
   // Arrays

@@ -11,12 +11,11 @@ import com.xiantrimble.schemabindery.annotation.Value;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -66,16 +65,8 @@ final class ClassShape {
   ClassShape(Class<?> type) {
     this.type = type;
     Map<Integer, Member> byPosition = new TreeMap<>();
-    // A base class's members come first, as its own generated file lists them.
-    Deque<Class<?>> classes = new ArrayDeque<>();
-    for (Class<?> c = type; c != null && c != Object.class && c != Record.class; c = c.getSuperclass()) {
-      classes.push(c);
-    }
-    for (Class<?> c : classes) {
-      for (Field field : c.getDeclaredFields()) {
-        if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-          continue;
-        }
+    for (Field field : type.getDeclaredFields()) {
+      if (!Modifier.isStatic(field.getModifiers())) {
         add(field, byPosition);
       }
     }

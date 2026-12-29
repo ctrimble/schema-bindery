@@ -64,6 +64,12 @@ final class SourceWriter {
   /** The unions that a type implements. */
   private final Map<Key, Set<Key>> interfaces = new HashMap<>();
 
+  /** The classes whose interfaces a class shares. */
+  private final Map<Key, List<Key>> bases = new HashMap<>();
+
+  /** The interfaces that some other class shares. */
+  private final Set<Key> sharing = new HashSet<>();
+
   private final Map<Key, List<Key>> nested = new HashMap<>();
 
   /** The type that carries the keywords of a schema. */
@@ -90,6 +96,8 @@ final class SourceWriter {
   List<GeneratedFile> write() {
     List<Key> keys = new ArrayList<>(plans.keySet());
     keys.sort(Comparator.comparing(key -> names.of(key).toString()));
+    keys.forEach(key -> bases(key).forEach(base -> sharing.add(sharedKey(base))));
+    keys.removeIf(key -> key.form() == Form.SHARED && !sharing.contains(key));
     for (Key key : keys) {
       Key container = names.containerOf(key);
       if (container != null) {
@@ -116,9 +124,6 @@ final class SourceWriter {
     for (Key inner : nested.getOrDefault(key, List.of())) {
       out.add(names.of(inner).simpleName());
       visibleNames(inner, out, seen);
-    }
-    if (plans.get(key) instanceof Shapes.ObjectPlan plan && plan.base() != null) {
-      visibleNames(plan.base().key(), out, seen);
     }
     interfaces.getOrDefault(key, Set.of()).forEach(union -> visibleNames(union, out, seen));
   }
@@ -190,13 +195,72 @@ final class SourceWriter {
     if (container != null && dependsOn(container, on, seen)) {
       return true;
     }
-    if (plans.get(type) instanceof Shapes.ObjectPlan plan
-        && plan.base() != null
-        && dependsOn(records ? sharedKey(plan.base().key()) : plan.base().key(), on, seen)) {
+    Key own = sharedKey(type);
+    if (!type.equals(own) && plans.containsKey(own) && dependsOn(own, on, seen)) {
+      return true;
+    }
+    if (bases(type).stream().anyMatch(base -> dependsOn(sharedKey(base), on, seen))) {
       return true;
     }
     return interfaces.getOrDefault(type, Set.of()).stream()
         .anyMatch(union -> dependsOn(union, on, seen));
+  }
+
+  /**
+   * The classes that a class or its interface builds on in Java: those whose members have the same
+   * names here, unless Java would see a circle in it.
+   */
+  private List<Key> bases(Key key) {
+    if (key.form() == Form.SHARED) {
+      return bases(new Key(key.schema(), Form.OBJECT, false));
+    }
+    List<Key> found = bases.get(key);
+    if (found != null) {
+      return found;
+    }
+    if (key.form() != Form.OBJECT || key.part()) {
+      return List.of();
+    }
+    List<Key> out = new ArrayList<>();
+    bases.put(key, out);
+    Map<String, String> byProperty = new HashMap<>();
+    Map<String, String> byName = new HashMap<>();
+    for (Generated base : ((Shapes.ObjectPlan) plans.get(key)).bases()) {
+      bases(base.key());
+      Key shared = sharedKey(base.key());
+      if (dependsOn(shared, key, new HashSet<>())
+          || dependsOn(shared, sharedKey(key), new HashSet<>())) {
+        continue;
+      }
+      List<Named> theirs = named(base.key());
+      if (theirs.stream()
+          .allMatch(
+              n ->
+                  n.name().equals(byProperty.getOrDefault(n.member().name(), n.name()))
+                      && n.member().name()
+                          .equals(
+                              byName.getOrDefault(
+                                  n.name().toLowerCase(Locale.ROOT), n.member().name())))) {
+        for (Named n : theirs) {
+          byProperty.put(n.member().name(), n.name());
+          byName.put(n.name().toLowerCase(Locale.ROOT), n.member().name());
+        }
+        out.add(base.key());
+      }
+    }
+    return out;
+  }
+
+  /** Adds the interfaces that a class shares with the ones it builds on, and they with it. */
+  private void share(Key key, TypeSpec.Builder out) {
+    if (isRecord(key) != records) {
+      return;
+    }
+    if (sharing.contains(sharedKey(key))) {
+      out.addSuperinterface(names.of(sharedKey(key)));
+    } else {
+      bases(key).forEach(base -> out.addSuperinterface(names.of(sharedKey(base))));
+    }
   }
 
   @SuppressWarnings("unchecked")
@@ -452,47 +516,28 @@ final class SourceWriter {
     return out;
   }
 
-  /**
-   * The members that a class declares, with their names. What it shares with its base has the same
-   * name in both.
-   */
-  private List<Named> named(Shapes.ObjectPlan plan) {
-    Map<String, String> above = new HashMap<>();
+  /** The members of a class with their names. What it shares with a base has the same name in both. */
+  private List<Named> named(Key key) {
+    List<Shapes.Member> members = ((Shapes.ObjectPlan) plans.get(key)).members();
+    Map<String, String> settled = new HashMap<>();
     Set<String> reserved = new HashSet<>();
-    if (plan.base() != null) {
-      Shapes.ObjectPlan base = (Shapes.ObjectPlan) plans.get(plan.base().key());
-      allNames(base, above, reserved);
+    for (Key base : bases(key)) {
+      for (Named theirs : named(base)) {
+        settled.put(theirs.member().name(), theirs.name());
+        reserved.add(theirs.name().toLowerCase(Locale.ROOT));
+      }
     }
     List<Shapes.Member> own =
-        plan.members().stream().filter(member -> !above.containsKey(member.name())).toList();
-    Map<String, String> settled = new HashMap<>(above);
+        members.stream().filter(member -> !settled.containsKey(member.name())).toList();
     named(own, reserved, false).forEach(n -> settled.put(n.member().name(), n.name()));
-    return plan.members().stream()
-        .map(member -> new Named(settled.get(member.name()), member))
-        .toList();
-  }
-
-  private void allNames(
-      Shapes.ObjectPlan plan, Map<String, String> byProperty, Set<String> reserved) {
-    if (plan.base() != null) {
-      allNames((Shapes.ObjectPlan) plans.get(plan.base().key()), byProperty, reserved);
-    }
-    for (Named named : named(plan)) {
-      byProperty.put(named.member().name(), named.name());
-      reserved.add(named.name().toLowerCase(Locale.ROOT));
-    }
-    if (!records) {
-      mapNames(plan).values().forEach(name -> reserved.add(name.toLowerCase(Locale.ROOT)));
-    }
+    return members.stream().map(member -> new Named(settled.get(member.name()), member)).toList();
   }
 
   /** Names for the maps, chosen after the properties have theirs. The last map has no pattern. */
-  private Map<String, String> mapNames(Shapes.ObjectPlan plan) {
+  private Map<String, String> mapNames(Key key) {
+    Shapes.ObjectPlan plan = (Shapes.ObjectPlan) plans.get(key);
     Set<String> taken = new HashSet<>();
-    if (plan.base() != null) {
-      allNames((Shapes.ObjectPlan) plans.get(plan.base().key()), new HashMap<>(), taken);
-    }
-    named(plan).forEach(member -> taken.add(member.name().toLowerCase(Locale.ROOT)));
+    named(key).forEach(member -> taken.add(member.name().toLowerCase(Locale.ROOT)));
     Map<String, String> out = new LinkedHashMap<>();
     for (Shapes.Matching matching : plan.matching()) {
       String word = matching.pattern().replaceAll("\\\\.|\\[[^]]*]|\\([^)]*\\)", " ");
@@ -519,11 +564,8 @@ final class SourceWriter {
     ClassName self = names.of(key);
     TypeSpec.Builder out = start(key, TypeSpec.classBuilder(self));
     jacksonClass(out);
-    boolean derived = plan.base() != null && !records;
-    if (derived) {
-      out.superclass(names.of(plan.base().key()));
-    }
-    List<Named> members = named(plan);
+    share(key, out);
+    List<Named> members = named(key);
     List<String> fields = new ArrayList<>();
     List<MethodSpec> methods = new ArrayList<>();
     for (Named named : members) {
@@ -540,7 +582,7 @@ final class SourceWriter {
       addPresence(out, named, member.name(), member.nullable() && !member.required(), fields);
       accessors(named, member.nullable() && !member.required(), methods);
     }
-    Map<String, String> maps = mapNames(plan);
+    Map<String, String> maps = mapNames(key);
     for (Shapes.Matching matching : plan.matching()) {
       addMap(
           out,
@@ -571,7 +613,7 @@ final class SourceWriter {
       emptyConstructor(out);
       needsModule(out, self);
     }
-    common(out, self, fields, derived);
+    common(out, self, fields);
     return out;
   }
 
@@ -780,7 +822,7 @@ final class SourceWriter {
     methods.forEach(out::addMethod);
     emptyConstructor(out);
     needsModule(out, self);
-    common(out, self, fields, false);
+    common(out, self, fields);
     return out;
   }
 
@@ -810,7 +852,7 @@ final class SourceWriter {
     out.addMethod(constructor.build());
     out.addMethod(getter.build());
     out.addMethod(setter("value", type, false));
-    common(out, self, List.of("value"), false);
+    common(out, self, List.of("value"));
     return out;
   }
 
@@ -857,13 +899,9 @@ final class SourceWriter {
     if (options.jackson()) {
       out.addAnnotation(nonNull());
     }
-    if (plans.containsKey(sharedKey(key))) {
-      out.addSuperinterface(names.of(sharedKey(key)));
-    } else if (plan.base() != null) {
-      out.addSuperinterface(names.of(sharedKey(plan.base().key())));
-    }
+    share(key, out);
     List<Component> components = new ArrayList<>();
-    for (Named named : named(plan)) {
+    for (Named named : named(key)) {
       Shapes.Member member = named.member();
       components.add(
           new Component(
@@ -875,7 +913,7 @@ final class SourceWriter {
               member.nullable() && !member.required() ? member.name() : null,
               member.schema()));
     }
-    Map<String, String> maps = mapNames(plan);
+    Map<String, String> maps = mapNames(key);
     for (Shapes.Matching matching : plan.matching()) {
       components.add(
           mapComponent(
@@ -1119,17 +1157,18 @@ final class SourceWriter {
     TypeSpec.Builder out =
         TypeSpec.interfaceBuilder(names.of(key))
             .addJavadoc("What {@link $T} shares with the types that build on it.\n", type);
-    Set<String> above = new HashSet<>();
-    if (plan.base() != null) {
-      out.addSuperinterface(names.of(sharedKey(plan.base().key())));
-      ((Shapes.ObjectPlan) plans.get(plan.base().key()))
-          .members()
-          .forEach(member -> above.add(member.name()));
+    Map<String, Set<JavaType>> above = new HashMap<>();
+    for (Key base : bases(key)) {
+      out.addSuperinterface(names.of(sharedKey(base)));
+      for (Shapes.Member member : ((Shapes.ObjectPlan) plans.get(base)).members()) {
+        above.computeIfAbsent(member.name(), name -> new HashSet<>()).add(member.type());
+      }
     }
-    for (Named named : named(plan)) {
-      if (!above.contains(named.member().name())) {
+    for (Named named : named(key)) {
+      if (!Set.of(named.member().type()).equals(above.get(named.member().name()))) {
         MethodSpec.Builder accessor =
-            MethodSpec.methodBuilder(named.name())
+            MethodSpec.methodBuilder(
+                    records ? named.name() : "get" + Names.capital(named.name()))
                 .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
                 .returns(typeName(named.member().type()));
         documentation(named.member().schema()).ifPresent(accessor::addJavadoc);
@@ -1181,8 +1220,7 @@ final class SourceWriter {
             .build());
   }
 
-  private static void common(
-      TypeSpec.Builder out, ClassName self, List<String> fields, boolean derived) {
+  private static void common(TypeSpec.Builder out, ClassName self, List<String> fields) {
     CodeBlock same =
         fields.isEmpty()
             ? CodeBlock.of("true")
@@ -1198,10 +1236,7 @@ final class SourceWriter {
             .beginControlFlow("if (this == other)")
             .addStatement("return true")
             .endControlFlow()
-            .beginControlFlow(
-                derived
-                    ? "if (!super.equals(other))"
-                    : "if (other == null || getClass() != other.getClass())")
+            .beginControlFlow("if (other == null || getClass() != other.getClass())")
             .addStatement("return false")
             .endControlFlow();
     if (fields.isEmpty()) {
@@ -1213,25 +1248,15 @@ final class SourceWriter {
     out.addMethod(equals.build());
     CodeBlock values =
         fields.stream().map(field -> CodeBlock.of("$N", field)).collect(CodeBlock.joining(", "));
-    CodeBlock all =
-        derived
-            ? fields.isEmpty()
-                ? CodeBlock.of("super.hashCode()")
-                : CodeBlock.of("super.hashCode(), $L", values)
-            : values;
     out.addMethod(
         MethodSpec.methodBuilder("hashCode")
             .addModifiers(Modifier.PUBLIC)
             .addAnnotation(Override.class)
             .returns(int.class)
-            .addStatement("return $T.hash($L)", Objects.class, all)
+            .addStatement("return $T.hash($L)", Objects.class, values)
             .build());
     CodeBlock.Builder text = CodeBlock.builder().add("return $S", self.simpleName() + "{");
     boolean first = true;
-    if (derived) {
-      text.add(" + super.toString()");
-      first = false;
-    }
     for (String field : fields) {
       text.add("\n+ $S + $N", (first ? "" : ", ") + field + "=", field);
       first = false;

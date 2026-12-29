@@ -186,4 +186,63 @@ class CompoundRulesTest {
     survives(thing, "{\"license\":null,\"mixed\":3}");
     survives(type("{\"anyOf\":[{\"enum\":[\"a\"]},{\"type\":\"string\"}]}", style), "\"b\"");
   }
+
+  // Building on other schemas
+
+  private static Set<String> interfaces(Class<?> type) {
+    return Arrays.stream(type.getInterfaces()).map(Class::getSimpleName).collect(Collectors.toSet());
+  }
+
+  private static Set<String> getters(Class<?> type) {
+    return Arrays.stream(type.getMethods())
+        .map(method -> method.getName().replaceFirst("^get(?=[A-Z])", "").toLowerCase())
+        .collect(Collectors.toSet());
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void allOfSharesAnInterfaceWithEachSchemaItBuildsOn(Style style) {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","$defs":{
+               "named":{"type":"object","properties":{"foo-bar":{"type":"string"},"any":{}}},
+               "dated":{"type":"object","properties":{"date":{"type":"string"}}},
+               "both":{"allOf":[{"$ref":"#/$defs/named"},{"allOf":[{"$ref":"#/$defs/dated"}]}],
+                       "properties":{"date":{"type":"string","maxLength":3},"any":{"type":"integer"},
+                                     "foo_bar":{"type":"string"}}},
+               "more":{"allOf":[{"$ref":"#/$defs/both"}],"properties":{"x":{"type":"string"}}},
+               "other":{"allOf":[{"$ref":"#/$defs/dated"}],"properties":{"date":{"const":4}}}},
+             "properties":{"more":{"$ref":"#/$defs/more"}}}""",
+            style);
+    assertEquals(Set.of("NamedLike"), interfaces(nested(thing, "Named")));
+    assertEquals(Set.of("DatedLike"), interfaces(nested(thing, "Dated")));
+    assertEquals(Set.of("BothLike"), interfaces(nested(thing, "Both")));
+    assertEquals(Set.of("BothLike"), interfaces(nested(thing, "More")));
+    assertEquals(Set.of("NamedLike", "DatedLike"), interfaces(nested(thing, "BothLike")));
+    assertTrue(getters(nested(thing, "NamedLike")).contains("foobar"));
+    // A date that is a number can't be read as a string, so this one stands alone.
+    assertEquals(Set.of(), interfaces(nested(thing, "Other")));
+    survives(
+        thing,
+        "{\"more\":{\"foo-bar\":\"a\",\"foo_bar\":\"b\",\"any\":1,\"date\":\"c\",\"x\":\"d\",\"y\":[]}}");
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void circlesThatJavaForbidsAreLeftOut(Style style) {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","allOf":[{"$ref":"#/$defs/base"}],"properties":{"top":{"type":"string"}},
+             "$defs":{
+               "base":{"type":"object","properties":{"id":{"type":"string"},
+                 "child":{"allOf":[{"$ref":"#/$defs/base"}],"properties":{"n":{"type":"integer"}}}}},
+               "a":{"allOf":[{"$ref":"#/$defs/b"}],"properties":{"a":{"type":"string"}}},
+               "b":{"allOf":[{"$ref":"#/$defs/a"}],"properties":{"b":{"type":"string"}}}}}""",
+            style);
+    assertEquals(Set.of(), interfaces(thing));
+    assertEquals(Set.of("BaseLike"), interfaces(nested(nested(thing, "Base"), "Child")));
+    survives(thing, "{\"id\":\"1\",\"top\":\"t\",\"child\":{\"id\":\"2\",\"n\":3,\"child\":{\"id\":\"4\"}}}");
+  }
 }

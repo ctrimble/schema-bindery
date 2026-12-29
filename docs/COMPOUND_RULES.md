@@ -9,7 +9,7 @@ they are.
 
 | | Suggestion | Schemas it touches | Built |
 |---|---|---|---|
-| 1 | `allOf`: replace `extends` with a shared interface, in both styles | 68, against 23 where `extends` works | not yet |
+| 1 | `allOf`: replace `extends` with a shared interface, in both styles | 68, against 23 where `extends` works | yes |
 | 2 | Constants that each have a description: a Java enum | 39 | yes |
 | 3 | Known strings or any other: one small string type with constants | 79 | yes |
 | 4 | Properties that only a `then` names: use the type given there | 55 | not yet |

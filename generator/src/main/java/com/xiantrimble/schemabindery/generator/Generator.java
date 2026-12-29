@@ -64,7 +64,7 @@ public final class Generator {
               + (broken.size() > 10 ? "\nand " + (broken.size() - 10) + " more" : ""));
     }
     Shapes shapes = new Shapes(store, options);
-    Map<Key, Object> plans = plan(store, shapes, options.style());
+    Map<Key, Object> plans = plan(store, shapes);
     Names names =
         new Names(
             options.basePackage(), plans.keySet(), (at, pointer) -> option(store, shapes, at, pointer));
@@ -97,7 +97,7 @@ public final class Generator {
   }
 
   /** Finds every type that needs a class, starting from the documents and their definitions. */
-  private static Map<Key, Object> plan(SchemaStore store, Shapes shapes, Style style) {
+  private static Map<Key, Object> plan(SchemaStore store, Shapes shapes) {
     Map<Key, Object> plans = new LinkedHashMap<>();
     Deque<Key> todo = new ArrayDeque<>();
     for (SchemaStore.Document document : store.documents()) {
@@ -113,11 +113,9 @@ public final class Generator {
         case OBJECT -> {
           Shapes.ObjectPlan plan = shapes.objectPlan(key);
           plans.put(key, plan);
-          if (plan.base() != null) {
-            todo.add(plan.base().key());
-            if (style == Style.RECORDS) {
-              todo.add(new Key(plan.base().key().schema(), Form.SHARED, true));
-            }
+          for (Generated base : plan.bases()) {
+            todo.add(base.key());
+            todo.add(new Key(base.key().schema(), Form.SHARED, true));
           }
           plan.members().forEach(member -> need(member.type(), todo));
           plan.matching().forEach(matching -> need(matching.value(), todo));
@@ -138,9 +136,8 @@ public final class Generator {
           Shapes.ObjectPlan plan =
               shapes.objectPlan(new Key(key.schema(), Form.OBJECT, false));
           plans.put(key, plan);
-          if (plan.base() != null) {
-            todo.add(new Key(plan.base().key().schema(), Form.SHARED, true));
-          }
+          plan.bases()
+              .forEach(base -> todo.add(new Key(base.key().schema(), Form.SHARED, true)));
         }
         case TEXT -> plans.put(key, shapes.knownTexts(key.schema()));
         case ENUM -> plans.put(key, shapes.enumValues(key.schema()));
