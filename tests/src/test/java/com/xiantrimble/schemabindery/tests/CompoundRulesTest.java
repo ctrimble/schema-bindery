@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.xiantrimble.schemabindery.annotation.Property;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
@@ -345,5 +346,29 @@ class CompoundRulesTest {
     assertEquals("Object", member(thing, "path"));
     assertEquals("Object", member(thing, "with"));
     survives(thing, "{\"type\":\"net\",\"with\":5}");
+  }
+
+  // A property described in several places
+
+  @ParameterizedTest
+  @EnumSource
+  void aMemberNamesEveryPlaceThatDescribesIt(Style style) throws Exception {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","properties":{"own":{"type":"integer"}},
+             "allOf":[{"properties":{"n":{"type":"integer","minimum":1}}},
+                      {"allOf":[{"properties":{"n":{"maximum":50},"own":{"minimum":2}}}]},
+                      {"$ref":"#/$defs/base"}],
+             "if":{"properties":{"own":{"const":3}}},"then":{"properties":{"n":{"const":4}}},
+             "$defs":{"base":{"properties":{"n":{"multipleOf":2}}}}}""",
+            style);
+    Property n = thing.getDeclaredField("n").getAnnotation(Property.class);
+    assertEquals("/allOf/0/properties/n", n.from());
+    assertEquals(
+        List.of("/allOf/1/allOf/0/properties/n", "/$defs/base/properties/n"), List.of(n.also()));
+    Property own = thing.getDeclaredField("own").getAnnotation(Property.class);
+    assertEquals("", own.from());
+    assertEquals(List.of("/allOf/1/allOf/0/properties/own"), List.of(own.also()));
   }
 }

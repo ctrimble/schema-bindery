@@ -97,6 +97,10 @@ public class Order {
 All annotations are kept at runtime, so ordinary reflection reads them. The
 runtime also returns whole schemas: `SchemaCatalog.of(Schemas.class)`.
 
+A property can be described in several schemas that all apply, as with `allOf`. Its member has the
+annotations of the first, and `@Property(from, also)` names all the places. The checks follow every
+one.
+
 I looked at two other places. A single annotation holding the whole schema as
 text is lossless but useless to read or query. The original file as a resource
 can drift apart from the classes. Rule 4 means neither is needed.
