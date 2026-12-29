@@ -336,7 +336,7 @@ public final class SchemaStore {
     return unevaluated;
   }
 
-  synchronized boolean usesDynamicReferences() {
+  public synchronized boolean usesDynamicReferences() {
     prepare();
     return dynamic;
   }

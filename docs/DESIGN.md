@@ -203,6 +203,23 @@ and give back the same schemas. What differs:
 - **Lists and maps** are copied and can't be changed.
 - An object with more than 240 properties stays a mutable class, since Java limits a record's size.
 
+### Conflicts
+
+`Generator.conflicts()` lists schemas that nothing can match and optional properties that can never be
+there, with the places of the rules in each other's way. The command line prints them as warnings, or
+as errors with `--fail-on-conflict`. The classes and the recreated schemas are the same either way.
+
+- **What it finds**: types, ranges, lengths and counts that exclude each other, listed values that all
+  break another rule, and a property that is required or described in one place and shut out by
+  `additionalProperties: false` in another. It follows `$ref`, nested `allOf`, keywords beside each
+  other, and `anyOf` or `oneOf` when every branch fails.
+- **What it leaves out**: anything that isn't certain, such as two patterns that exclude each other.
+  Also what looks deliberate: a schema that is just `false`, and whatever is under a `not` or an `if`.
+
+On SchemaStore (see [the study](COMPOUND_RULES.md)) it finds conflicts in 8 of 1,038 schemas. I checked
+one or more from each by hand, and all were real. The most common is a closed schema: a branch says
+`additionalProperties: false` and doesn't list what the schema around it describes.
+
 ## 8. Versions
 
 Each document follows the version in its `$schema`. A `$ref` that leads into

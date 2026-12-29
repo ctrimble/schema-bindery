@@ -24,6 +24,10 @@ mvn -q -pl generator exec:java -Dexec.args="--package com.example.shop --output 
 only types that fit every value a schema allows. `--style records` gives records with builders instead
 of mutable classes. `--no-jackson` leaves Jackson's annotations out.
 
+The generator warns about rules that can't all hold, such as a minimum of 10 with a maximum of 5, and
+names both. You still get the class, though nothing can match it. `--fail-on-conflict` makes that an
+error.
+
 ## Use
 
 ```java

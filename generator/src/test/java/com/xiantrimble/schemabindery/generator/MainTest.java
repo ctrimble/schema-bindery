@@ -1,9 +1,13 @@
 package com.xiantrimble.schemabindery.generator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -44,5 +48,27 @@ class MainTest {
             new String[] {
               "--package", "p", "--output", folder.resolve("o").toString(), folder.toString()
             }));
+  }
+
+  @Test
+  void aConflictIsAWarningUnlessAskedOtherwise() throws IOException {
+    Files.writeString(
+        folder.resolve("a.json"), "{\"type\":\"integer\",\"minimum\":10,\"maximum\":5}");
+    Path out = folder.resolve("o");
+    String[] args = {"--package", "p", "--output", out.toString(), folder.toString()};
+    PrintStream before = System.err;
+    ByteArrayOutputStream text = new ByteArrayOutputStream();
+    System.setErr(new PrintStream(text, true, StandardCharsets.UTF_8));
+    try {
+      assertEquals(1, Main.run(new String[] {"--fail-on-conflict", args[0], args[1], args[2], args[3], args[4]}));
+      assertFalse(Files.exists(out));
+      assertEquals(0, Main.run(args));
+      assertTrue(Files.exists(out.resolve("p/A.java")));
+    } finally {
+      System.setErr(before);
+    }
+    String message = "a.json#: nothing can match this schema.";
+    assertTrue(text.toString(StandardCharsets.UTF_8).contains("Error: " + message));
+    assertTrue(text.toString(StandardCharsets.UTF_8).contains("Warning: " + message));
   }
 }

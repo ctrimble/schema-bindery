@@ -53,8 +53,17 @@ public final class Generator {
     return this;
   }
 
-  /** Generates the files, sorted by path. */
-  public List<GeneratedFile> generate() {
+  /**
+   * Finds rules that can't all hold: schemas that nothing can match, and properties that can never
+   * be there. The files are the same whether there are any or not.
+   *
+   * <p>Only what is certain is here. The order depends on nothing but the documents.
+   */
+  public List<Conflict> conflicts() {
+    return new Conflicts(store()).find();
+  }
+
+  private SchemaStore store() {
     SchemaStore store = new SchemaStore(options.defaultDraft());
     documents.forEach(store::add);
     List<String> broken = store.brokenReferences();
@@ -63,6 +72,12 @@ public final class Generator {
           String.join("\n", broken.subList(0, Math.min(10, broken.size())))
               + (broken.size() > 10 ? "\nand " + (broken.size() - 10) + " more" : ""));
     }
+    return store;
+  }
+
+  /** Generates the files, sorted by path. */
+  public List<GeneratedFile> generate() {
+    SchemaStore store = store();
     Shapes shapes = new Shapes(store, options);
     Map<Key, Object> plans = plan(store, shapes);
     Names names =
