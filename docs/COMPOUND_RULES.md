@@ -14,7 +14,7 @@ they are.
 | 3 | Known strings or any other: one small string type with constants | 79 | yes |
 | 4 | Properties that only a `then` names: use the type given there | 55 | not yet |
 | 5 | Name the options of a union after their tag or required property | 31 | yes |
-| 6 | One value or a list of them: keep the union, add `asList()` | 166 | not yet |
+| 6 | One value or a list of them: keep the union, add `asList()` | 166 | yes |
 
 All six were accepted. Everything else stays as it is.
 

@@ -357,7 +357,7 @@ final class Names {
   private static final Set<String> TAKEN_BY_OBJECT =
       Set.of(
           "clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait",
-          "builder", "toBuilder", "jacksonNeedsSchemaModule");
+          "builder", "toBuilder", "asList", "jacksonNeedsSchemaModule");
 
   /** The name of a record's component, which can't be the name of a method without parameters. */
   static String componentName(String memberName) {
