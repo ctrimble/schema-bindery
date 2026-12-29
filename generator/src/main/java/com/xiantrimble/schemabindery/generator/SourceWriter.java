@@ -36,6 +36,7 @@ import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -183,6 +184,32 @@ final class SourceWriter {
     }
   }
 
+  /**
+   * The type of the items if a union is one value or a list of such values, or else {@code null}.
+   */
+  private JavaType item(Key union) {
+    Set<JavaType> types = new LinkedHashSet<>();
+    branches(union).forEach(branch -> types.add(branch.type()));
+    for (JavaType type : types) {
+      if (types.size() == 2 && type instanceof ListOf list && types.contains(list.item())) {
+        return list.item();
+      }
+    }
+    return null;
+  }
+
+  private static MethodSpec asList(TypeName item, CodeBlock list) {
+    MethodSpec.Builder out =
+        MethodSpec.methodBuilder("asList")
+            .addModifiers(Modifier.PUBLIC)
+            .returns(ParameterizedTypeName.get(ClassName.get(List.class), item));
+    return list == null
+        ? out.addModifiers(Modifier.ABSTRACT)
+            .addJavadoc("The list, or a list of the one value.\n")
+            .build()
+        : out.addAnnotation(Override.class).addStatement("return $L", list).build();
+  }
+
   /** Whether the header of a type leads back to another one, by supertypes or enclosing types. */
   private boolean dependsOn(Key type, Key on, Set<Key> seen) {
     if (type.equals(on)) {
@@ -294,6 +321,10 @@ final class SourceWriter {
     self.simpleNames().forEach(name -> taken.add(name.toLowerCase(Locale.ROOT)));
     nested.getOrDefault(key, List.of())
         .forEach(k -> taken.add(names.of(k).simpleName().toLowerCase(Locale.ROOT)));
+    JavaType item = item(key);
+    if (item != null) {
+      out.addMethod(asList(typeName(item), null));
+    }
     Set<TypeName> factories = new HashSet<>();
     for (JavaType type : wrapped) {
       String name = "Of" + describe(type);
@@ -307,14 +338,22 @@ final class SourceWriter {
       if (options.jackson()) {
         component.addAnnotation(ClassName.get(JACKSON, "JsonValue"));
       }
-      out.addType(
+      TypeSpec.Builder wrapper =
           TypeSpec.recordBuilder(name)
               .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
               .addJavadoc("A value that is $L.\n", article(type))
               .recordConstructor(
                   MethodSpec.constructorBuilder().addParameter(component.build()).build())
-              .addSuperinterface(self)
-              .build());
+              .addSuperinterface(self);
+      if (item != null) {
+        wrapper.addMethod(
+            asList(
+                typeName(item),
+                type.equals(item)
+                    ? CodeBlock.of("$T.singletonList(value)", Collections.class)
+                    : CodeBlock.of("value")));
+      }
+      out.addType(wrapper.build());
       TypeName raw =
           typeName(type) instanceof ParameterizedTypeName p ? p.rawType() : typeName(type);
       if (factories.add(raw)) {
@@ -401,6 +440,10 @@ final class SourceWriter {
         .map(names::of)
         .sorted(Comparator.comparing(ClassName::toString))
         .forEach(out::addSuperinterface);
+    if (unions.stream().anyMatch(union -> item(union) != null)) {
+      // It can only be the item. The list has a record around it.
+      out.addMethod(asList(names.of(key), CodeBlock.of("$T.of(this)", List.class)));
+    }
     if (top) {
       // Inside the file these names mean the nested types, so nothing else may go by them.
       Set<String> visible = new java.util.TreeSet<>();

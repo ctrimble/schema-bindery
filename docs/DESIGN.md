@@ -166,6 +166,8 @@ turns both off.
   small class around a string, the same in both styles. `License.MIT` is a constant,
   `License.of("other")` takes any string, and two with the same text are equal. A known string that
   another rule forbids gets no constant.
+- **One value or a list of them**: a sealed interface too, so that `"a"` doesn't come back as `["a"]`.
+  Its `asList()` gives a list either way.
 - **`allOf`**: one class with all the properties, however deep the `allOf`s are nested. Nothing is
   inherited. Instead, a class that others build on gets an interface with its getters, such as
   `PaymentLike`, and every class that builds on it implements that. A class can build on several, and

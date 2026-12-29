@@ -245,4 +245,54 @@ class CompoundRulesTest {
     assertEquals(Set.of("BaseLike"), interfaces(nested(nested(thing, "Base"), "Child")));
     survives(thing, "{\"id\":\"1\",\"top\":\"t\",\"child\":{\"id\":\"2\",\"n\":3,\"child\":{\"id\":\"4\"}}}");
   }
+
+  // One value or a list of them
+
+  private static Object get(Object from, String property) throws ReflectiveOperationException {
+    return from.getClass().isRecord()
+        ? from.getClass().getMethod(property).invoke(from)
+        : from.getClass()
+            .getMethod("get" + property.substring(0, 1).toUpperCase() + property.substring(1))
+            .invoke(from);
+  }
+
+  private static Object asList(Class<?> thing, String property, String value) throws Exception {
+    Object read = Binder.create().read(Json.parse("{\"" + property + "\":" + value + "}"), thing);
+    Object union = get(read, property);
+    java.lang.reflect.Method method =
+        Arrays.stream(thing.getDeclaredClasses())
+            .filter(type -> type.isInterface() && type.isInstance(union))
+            .findFirst()
+            .orElseThrow()
+            .getMethod("asList");
+    return method.invoke(union);
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void oneValueOrAListReadsAsAListEitherWay(Style style) throws Exception {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","$defs":{
+               "rule":{"type":"object","properties":{"as_list":{"type":"string"}}},
+               "color":{"enum":["red"]}},
+             "properties":{
+              "files":{"oneOf":[{"type":"string"},{"type":"array","items":{"type":"string"}}]},
+              "rules":{"anyOf":[{"$ref":"#/$defs/rule"},{"type":"array","items":{"$ref":"#/$defs/rule"}}]},
+              "more":{"anyOf":[{"$ref":"#/$defs/rule"},{"type":"array","items":{"$ref":"#/$defs/rule"}},
+                               {"type":"null"}]},
+              "colors":{"anyOf":[{"$ref":"#/$defs/color"},{"type":"array","items":{"$ref":"#/$defs/color"}}]},
+              "sizes":{"type":["integer","array"],"items":{"type":"integer"}},
+              "odd":{"anyOf":[{"type":"string"},{"type":"array","items":{"type":"integer"}}]}}}""",
+            style);
+    assertEquals(List.of("a"), asList(thing, "files", "\"a\""));
+    assertEquals(List.of("a", "b"), asList(thing, "files", "[\"a\",\"b\"]"));
+    assertEquals(List.of(2L), asList(thing, "sizes", "2"));
+    assertEquals("[RED]", asList(thing, "colors", "\"red\"").toString());
+    assertEquals(1, ((List<?>) asList(thing, "rules", "{\"as_list\":\"x\"}")).size());
+    assertEquals(asList(thing, "more", "{}"), asList(thing, "more", "[{}]"));
+    assertTrue(Arrays.stream(nested(thing, "Odd").getMethods()).noneMatch(m -> m.getName().equals("asList")));
+    survives(thing, "{\"files\":\"a\",\"rules\":[{\"as_list\":\"x\"}],\"more\":{},\"sizes\":[1]}");
+  }
 }
