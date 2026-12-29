@@ -49,6 +49,7 @@
         <version>3.6.2</version>
         <executions>
           <execution>
+            <id>examples</id>
             <phase>package</phase>
             <goals><goal>java</goal></goals>
             <configuration>
@@ -56,6 +57,19 @@
               <arguments>
                 <argument>${project.basedir}/../examples</argument>
                 <argument>${project.basedir}/../src/generated/examples.json</argument>
+              </arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>projects</id>
+            <phase>package</phase>
+            <goals><goal>java</goal></goals>
+            <configuration>
+              <mainClass>com.xiantrimble.schemabindery.site.Projects</mainClass>
+              <arguments>
+                <argument>${project.basedir}/..</argument>
+                <argument>${project.basedir}/../../maven-plugin/target/classes/META-INF/maven/plugin.xml</argument>
+                <argument>${project.basedir}/../src/generated/projects.json</argument>
               </arguments>
             </configuration>
           </execution>

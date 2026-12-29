@@ -9,7 +9,7 @@ import Use from '../../../components/Use.astro';
 
 ## Turn it on
 
-`--validation` puts one constraint, `@MatchesSchema`, on the generated classes.
+[The setting](/reference/maven-plugin/#settings) `validation` puts one constraint, `@MatchesSchema`, on the generated classes.
 
 <Example name="jakarta-validation" />
 
@@ -40,7 +40,7 @@ violation.unwrap(HibernateConstraintViolation.class).getDynamicPayload(Violation
 ## In your own classes
 
 `@Valid` on a property that holds a generated object checks that object too. If the classes were
-generated without `--validation`, put `@MatchesSchema` on the property instead.
+generated without that setting, put `@MatchesSchema` on the property instead.
 
 ## Why there is only one constraint
 

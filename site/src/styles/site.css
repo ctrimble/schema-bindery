@@ -210,6 +210,14 @@ h1,
   overflow: auto;
 }
 
+.settings li {
+  max-width: 48rem;
+}
+
+.settings li > code:first-child {
+  font-weight: 600;
+}
+
 .example .more {
   margin-top: 0.75rem;
   color: var(--sl-color-gray-3);

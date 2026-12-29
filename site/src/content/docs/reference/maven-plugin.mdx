@@ -1,0 +1,69 @@
+---
+title: Maven plugin
+description: The settings of the Maven plugin, several packages in one project, classes for tests, and when it runs.
+tableOfContents: false
+---
+
+import PluginSettings from '../../../components/PluginSettings.astro';
+import ProjectFile from '../../../components/ProjectFile.astro';
+
+[Getting started](/start/getting-started/) has a whole `pom.xml` with the plugin in it. It works with
+Maven 3.6.3 or later, on Java 17 or later. There is no release yet, so run `mvn install` in the folder
+of Schema Bindery first.
+
+## Settings
+
+Each of these goes under the plugin's `<configuration>`. Only `packageName` has to be there.
+
+<PluginSettings />
+
+A setting that isn't in the `pom.xml` can also come from Maven's command line, with
+`schemaBindery.` before its name:
+
+```sh
+mvn compile -DschemaBindery.style=records
+```
+
+The goal for tests reads two of them under other names there: `schemaBindery.testSchemas` and
+`schemaBindery.testOutput`.
+
+## Several packages
+
+Each execution makes one package from one folder, and can have settings of its own. So this project has
+three:
+
+<ProjectFile path="several/pom.xml" part="<executions>" />
+
+Two executions can't share a package, because each writes a `Schemas` class. The build stops if they do.
+
+## Classes for tests
+
+The goal `generate-test`, as in `samples` above, reads `src/test/json-schema`. Its classes go to
+`target/generated-test-sources/schema-bindery`, and only the tests can see them.
+
+## When it runs
+
+- **Nothing changed:** the files stay as they are, so nothing is compiled again.
+- **A schema, a setting or the plugin changed:** it generates again. Files that come out the same aren't
+  written.
+- **A generated file was changed by hand:** it is written again.
+- **A schema is gone:** so are its classes. The plugin only removes files that it wrote.
+
+## When something is wrong
+
+A schema that can't be read stops the build, with the file and the place in it:
+
+```text
+Can't generate classes from src/main/json-schema: order.json: Expected ':' (line 1, column 9)
+```
+
+So does a reference that leads nowhere. Rules that can't all hold are warnings, unless `failOnConflict`
+is on. [Conflicting rules](/reference/conflicting-rules/) has examples.
+
+## Several modules
+
+The plugin can stand in a parent `pom.xml`. A module without the folder gets no classes. Modules can
+build side by side with `-T`.
+
+A schema can only refer to documents in the same execution's folder. So the classes of one module can't
+refer to those of another yet.

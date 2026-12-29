@@ -1,14 +1,17 @@
 ---
-title: Options
-description: The generator's command line.
+title: Command line
+description: The generator without the Maven plugin.
 tableOfContents: false
 ---
 
 import Options from '../../../components/Options.astro';
 
+In a Maven project, use [the plugin](/reference/maven-plugin/). It has the same settings and runs on every
+build. The command line is for everything else.
+
 <Options />
 
-Run it through Maven from the project's folder, with the options in `exec.args`:
+Run it from the folder of Schema Bindery, with the options in `exec.args`:
 
 ```sh
 mvn -q -pl generator exec:java \
