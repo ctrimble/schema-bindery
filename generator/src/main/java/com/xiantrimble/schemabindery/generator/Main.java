@@ -23,6 +23,8 @@ public final class Main {
         --no-jackson       leave out Jackson's own annotations
         --style <style>    mutable, for classes with getters and setters, or records
                            (default: mutable)
+        --fail-on-conflict write nothing if a schema or a property can never match, and exit with 1.
+                           Without it, conflicts are warnings
         --strict-types     make every value a schema allows fit the Java type, even if that gives
                            Object where a class would do
 
@@ -44,6 +46,7 @@ public final class Main {
     Draft draft = Draft.DRAFT_2020_12;
     boolean jackson = true;
     boolean strict = false;
+    boolean failOnConflict = false;
     Style style = Style.MUTABLE;
     try {
       for (int i = 0; i < args.length; i++) {
@@ -54,6 +57,7 @@ public final class Main {
           case "--no-jackson" -> jackson = false;
           case "--style" -> style = style(next(args, i++));
           case "--strict-types" -> strict = true;
+          case "--fail-on-conflict" -> failOnConflict = true;
           case "--help" -> {
             System.out.println(USAGE);
             return 0;
@@ -74,6 +78,7 @@ public final class Main {
       return 2;
     }
     try {
+      boolean failing = failOnConflict;
       Generator generator = new Generator(new Options(packageName, draft, jackson, strict, style));
       try (Stream<Path> files = Files.walk(input)) {
         for (Path file : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
@@ -84,6 +89,12 @@ public final class Main {
             throw new JsonException(name + ": " + e.getMessage(), e);
           }
         }
+      }
+      List<Conflict> conflicts = generator.conflicts();
+      conflicts.forEach(
+          conflict -> System.err.println((failing ? "Error: " : "Warning: ") + conflict));
+      if (failing && !conflicts.isEmpty()) {
+        return 1;
       }
       List<GeneratedFile> generated = generator.generate();
       for (GeneratedFile file : generated) {

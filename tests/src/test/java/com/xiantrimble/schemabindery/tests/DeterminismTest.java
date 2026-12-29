@@ -35,6 +35,19 @@ class DeterminismTest {
     }
   }
 
+  @Test
+  void conflictsComeInTheSameOrder() {
+    Random random = new Random(1);
+    for (Input set : sets()) {
+      Map<String, Object> shuffled = new LinkedHashMap<>();
+      set.documents.forEach((uri, s) -> shuffled.put(uri, shuffle(s, "", true, random)));
+      assertEquals(
+          generator(set.style, set.draft, set.documents).conflicts(),
+          generator(set.style, set.draft, shuffled).conflicts(),
+          set.name);
+    }
+  }
+
   /** Moving a property moves its members. Every line stays, so no name and no annotation changes. */
   @Test
   void orderOfPropertiesOnlyMovesMembers() {
@@ -83,9 +96,13 @@ class DeterminismTest {
 
   private static List<GeneratedFile> generate(
       Style style, Draft draft, Map<String, Object> documents) {
+    return generator(style, draft, documents).generate();
+  }
+
+  private static Generator generator(Style style, Draft draft, Map<String, Object> documents) {
     Generator generator = new Generator(Options.of("com.example").withDefaultDraft(draft).withStyle(style));
     documents.forEach(generator::add);
-    return generator.generate();
+    return generator;
   }
 
   /** The lines of each file, sorted, without the punctuation that ties a line to its neighbors. */

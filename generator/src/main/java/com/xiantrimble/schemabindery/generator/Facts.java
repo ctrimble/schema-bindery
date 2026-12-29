@@ -248,7 +248,7 @@ final class Facts {
     return ((BigDecimal) value).stripTrailingZeros().scale() <= 0 ? Kind.INTEGER : Kind.FRACTION;
   }
 
-  private static EnumSet<Kind> kinds(String type) {
+  static EnumSet<Kind> kinds(String type) {
     return switch (type) {
       case "null" -> EnumSet.of(Kind.NULL);
       case "boolean" -> EnumSet.of(Kind.BOOLEAN);
