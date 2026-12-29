@@ -326,6 +326,7 @@ final class SourceWriter {
           case OBJECT -> isRecord(key) ? recordObject(key) : object(key);
           case TUPLE -> isRecord(key) ? recordTuple(key) : tuple(key);
           case ENUM -> enumeration(key);
+          case TEXT -> text(key);
           case UNION -> union(key);
           case WRAPPER -> isRecord(key) ? recordWrapper(key) : wrapper(key);
           case SHARED -> shared(key);
@@ -344,7 +345,10 @@ final class SourceWriter {
     } else {
       out.addModifiers(Modifier.STATIC);
     }
-    if (!unions.isEmpty() && key.form() != Form.ENUM && !isRecord(key)) {
+    if (!unions.isEmpty()
+        && key.form() != Form.ENUM
+        && key.form() != Form.TEXT
+        && !isRecord(key)) {
       out.addModifiers(Modifier.NON_SEALED);
     }
     nested.getOrDefault(key, List.of()).forEach(inner -> out.addType(type(inner, false)));
@@ -1303,6 +1307,61 @@ final class SourceWriter {
     out.addMethod(getter.build());
     out.addMethod(finder.build());
     return out;
+  }
+
+  /** A string with constants for some of its values. It is a record in both styles. */
+  private TypeSpec.Builder text(Key key) {
+    ClassName self = names.of(key);
+    @SuppressWarnings("unchecked")
+    Map<String, Location> known = (Map<String, Location>) plans.get(key);
+    TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(self));
+    Map<String, String> constants =
+        Names.settle(
+            List.copyOf(known.keySet()),
+            value -> value,
+            Names::constantName,
+            value -> value.equals(Names.constantName(value)) ? 0 : 1,
+            Metadata::json);
+    known.forEach(
+        (value, branch) -> {
+          FieldSpec.Builder constant =
+              FieldSpec.builder(
+                      self,
+                      constants.get(value),
+                      Modifier.PUBLIC,
+                      Modifier.STATIC,
+                      Modifier.FINAL)
+                  .initializer("new $T($L)", self, Metadata.literal(value));
+          documentation(branch).ifPresent(constant::addJavadoc);
+          out.addField(constant.build());
+        });
+    ParameterSpec.Builder value =
+        ParameterSpec.builder(String.class, "value")
+            .addAnnotation(AnnotationSpec.builder(Value.class).addMember("nullable", "false").build());
+    MethodSpec.Builder compact = MethodSpec.compactConstructorBuilder().addModifiers(Modifier.PUBLIC);
+    if (options.jackson()) {
+      value.addAnnotation(ClassName.get(JACKSON, "JsonValue"));
+      compact.addAnnotation(delegating());
+    }
+    compact.addStatement("$T.requireNonNull(value, $S)", Objects.class, "value");
+    return out.recordConstructor(
+            MethodSpec.constructorBuilder().addParameter(value.build()).build())
+        .addMethod(compact.build())
+        .addMethod(
+            MethodSpec.methodBuilder("of")
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .addJavadoc("Any value, known or not. Two with the same text are equal.\n")
+                .returns(self)
+                .addParameter(String.class, "value")
+                .addStatement("return new $T(value)", self)
+                .build())
+        .addMethod(
+            MethodSpec.methodBuilder("toString")
+                .addModifiers(Modifier.PUBLIC)
+                .addAnnotation(Override.class)
+                .returns(String.class)
+                .addStatement("return value")
+                .build());
   }
 
   /** A title names what isn't a text, as in {@code {"const": 1, "title": "Low"}}. */

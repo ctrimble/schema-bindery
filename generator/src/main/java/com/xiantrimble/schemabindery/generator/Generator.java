@@ -142,6 +142,7 @@ public final class Generator {
             todo.add(new Key(plan.base().key().schema(), Form.SHARED, true));
           }
         }
+        case TEXT -> plans.put(key, shapes.knownTexts(key.schema()));
         case ENUM -> plans.put(key, shapes.enumValues(key.schema()));
         case WRAPPER -> {
           JavaType type = shapes.content(key.schema());

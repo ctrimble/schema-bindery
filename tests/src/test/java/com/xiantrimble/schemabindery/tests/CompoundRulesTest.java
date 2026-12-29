@@ -150,4 +150,40 @@ class CompoundRulesTest {
     assertTrue(nested(thing, "Limit").isInterface());
     survives(thing, "{\"defined\":\"c\",\"one\":\"only\",\"limit\":4}");
   }
+
+  // Strings of which some are known
+
+  @ParameterizedTest
+  @EnumSource
+  void knownStringsAndOthersShareOneType(Style style) throws Exception {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","$defs":{"known":{"enum":["none"]}},"properties":{
+              "license":{"anyOf":[{"type":"string"},{"enum":["MIT","Apache-2.0"]},
+                                  {"const":"of","description":"A trap"},{"type":"null"}]},
+              "size":{"type":"string","maxLength":4,
+                      "oneOf":[{"$ref":"#/$defs/known"},{"const":"too long"},{"pattern":"^[0-9]+$"}]},
+              "both":{"oneOf":[{"type":"string"},{"const":"never"}]},
+              "mixed":{"anyOf":[{"$ref":"#/properties/size"},{"type":"integer"}]}}}""",
+            style);
+    Class<?> license = nested(thing, "License");
+    Binder binder = Binder.create();
+    Object read = binder.read(Json.parse("{\"license\":\"MIT\"}"), thing);
+    Object value =
+        thing.getMethod(style == Style.RECORDS ? "license" : "getLicense").invoke(read);
+    assertEquals(license.getField("MIT").get(null), value);
+    assertEquals(license.getMethod("of", String.class).invoke(null, "MIT"), value);
+    assertEquals("MIT", value.toString());
+    assertEquals("of", license.getField("OF").get(null).toString());
+    assertEquals(
+        Set.of("NONE"),
+        Arrays.stream(nested(thing, "Size").getFields())
+            .map(java.lang.reflect.Field::getName)
+            .collect(Collectors.toSet()));
+    assertEquals(Set.of("Known", "License", "Size", "Mixed"), nestedNames(thing));
+    survives(thing, "{\"license\":\"other\",\"size\":\"12\",\"both\":\"x\",\"mixed\":\"none\"}");
+    survives(thing, "{\"license\":null,\"mixed\":3}");
+    survives(type("{\"anyOf\":[{\"enum\":[\"a\"]},{\"type\":\"string\"}]}", style), "\"b\"");
+  }
 }
