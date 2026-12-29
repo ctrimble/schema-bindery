@@ -394,7 +394,8 @@ public final class Examples {
     return text.strip();
   }
 
-  private static String classPath() {
+  /** What a project needs to compile and run generated classes. */
+  static String classPath() {
     return Stream.of(
             Generator.class,
             Catalog.class,

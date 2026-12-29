@@ -72,6 +72,7 @@ export default defineConfig({
           items: [
             'reference/keywords',
             'reference/versions',
+            'reference/maven-plugin',
             'reference/options',
             'reference/conflicting-rules',
             'reference/limits',

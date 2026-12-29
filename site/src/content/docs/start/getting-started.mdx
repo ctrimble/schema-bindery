@@ -1,24 +1,25 @@
 ---
 title: Getting started
-description: Build the generator, turn a schema into Java classes, and read some JSON with them.
+description: Add the Maven plugin to a project, turn a schema into Java classes, and read some JSON with them.
 tableOfContents: false
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 import Example from '../../../components/Example.astro';
-import Use from '../../../components/Use.astro';
+import ProjectFile from '../../../components/ProjectFile.astro';
+import ProjectOutput from '../../../components/ProjectOutput.astro';
 
 <Aside type="caution" title="Not licensed yet">
   Schema Bindery isn't licensed yet. All rights are reserved until a license is added.
 </Aside>
 
-There is no release yet, so you build it yourself. You need Java 17 or later and Maven.
+A Maven plugin makes the classes on every build. You need Java 17 or later and Maven 3.6.3 or later.
 
 ## Generate
 
 <Steps>
 
-1. Build the project. This puts its jars in your local Maven repository.
+1. Build Schema Bindery once. There is no release yet, so this puts it in your local Maven repository.
 
    ```sh
    git clone https://github.com/ctrimble/schema-bindery
@@ -26,50 +27,61 @@ There is no release yet, so you build it yourself. You need Java 17 or later and
    mvn install
    ```
 
-2. Put your schemas in a folder. The generator reads every `.json` file under it. A reference from
-   one file to another is a relative path, such as `common/customer.json`.
+2. Add two things to your project's `pom.xml`: the module for Jackson, and the plugin with the package
+   that you want the classes in.
 
-3. Run the generator. Name the package, the folder for the source, and the folder with the schemas.
+   <ProjectFile path="shop/pom.xml" mark={['<dependency>', '<plugin>']} />
+
+   For Jackson 2 the artifact is `schema-bindery-jackson2`. The generated classes are the same for both.
+
+3. Put your schemas in `src/main/json-schema`. The plugin reads every `.json` file under it. A
+   reference from one file to another is a relative path, such as `common/customer.json`.
+
+   <ProjectFile path="shop/src/main/json-schema/book.json" />
+
+4. Build your project.
 
    ```sh
-   mvn -q -pl generator exec:java \
-     -Dexec.args="--package com.example --output ../shop/src/main/java ../shop/schemas"
+   mvn compile
    ```
+
+   The source goes to `target/generated-sources/schema-bindery` and is compiled with your own.
 
 </Steps>
 
 Each document becomes one Java file: `book.json` gives `BookSchema.java`, with `Book` inside it. The
-generator also writes `Schemas`, which lists the documents.
+plugin also writes `Schemas`, which lists the documents.
 
 <Example name="book" />
 
-[Options](/reference/options/) covers the rest of the command line.
+[Maven plugin](/reference/maven-plugin/) has all the settings, such as `style` for records, and shows
+how to use several packages.
 
 ## Use the classes
 
-Your application needs the runtime and the module for its version of Jackson. It never needs the
-generator.
+Register the module once, when you make the mapper. Then read and write as usual:
 
-```xml title="pom.xml"
-<dependency>
-  <groupId>com.xiantrimble.schemabindery</groupId>
-  <artifactId>schema-bindery-jackson3</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
-</dependency>
+<ProjectFile path="shop/src/main/java/com/example/App.java" />
+
+This prints:
+
+<ProjectOutput />
+
+With Jackson 2 the mapper is `new ObjectMapper().registerModule(new SchemaModule())`.
+
+Your application only gets the runtime and the module for Jackson. The generator stays in the build.
+
+## Without the plugin
+
+The generator also has a command line. Run it from the folder of Schema Bindery, with the package, the
+folder for the source and the folder with the schemas:
+
+```sh
+mvn -q -pl generator exec:java \
+  -Dexec.args="--package com.example --output ../shop/src/main/java ../shop/schemas"
 ```
 
-For Jackson 2 the artifact is `schema-bindery-jackson2`. The generated classes are the same for both.
-
-Register the module once, when you make the mapper:
-
-```java
-JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule()).build();   // Jackson 3
-ObjectMapper mapper = new ObjectMapper().registerModule(new SchemaModule());      // Jackson 2
-```
-
-Then import the class you need, and read and write as usual:
-
-<Use name="book" />
+[Command line](/reference/options/) has the other options.
 
 ## Next
 

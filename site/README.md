@@ -10,6 +10,12 @@ npm run dev       # while writing
 
 Needs Node 22, Java 17 and Maven.
 
+## The projects
+
+`projects/` has small Maven projects that the pages show with `<ProjectFile path="shop/pom.xml" />`.
+`npm run build` builds them with the plugin of this checkout, and runs `shop`. The plugin's settings are
+listed from its own descriptor.
+
 ## The examples
 
 Every Java file on the site comes from running the generator of this checkout. `npm run build` does

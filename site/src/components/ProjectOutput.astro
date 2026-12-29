@@ -1,0 +1,7 @@
+---
+/** What the program in `projects/shop` printed when the site was built. */
+import { Code } from '@astrojs/starlight/components';
+import projects from '../generated/projects.json';
+---
+
+<Code code={projects.output} lang="text" />

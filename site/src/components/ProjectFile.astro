@@ -1,0 +1,46 @@
+---
+/** A file of one of the projects in `projects/`, or a part of it. The site's build builds them. */
+import { Code } from '@astrojs/starlight/components';
+
+interface Props {
+  /** The project's folder and the file in it. */
+  path: string;
+  /** The text the part starts with. It goes up to the closing tag. */
+  part?: string;
+  /** Texts that parts to mark start with. They go up to the closing tag. */
+  mark?: string[];
+}
+
+const files = import.meta.glob<string>(['../../projects/*/pom.xml', '../../projects/*/src/**/*'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+const { path, part, mark = [] } = Astro.props;
+const file = files[`../../projects/${path}`];
+if (!file) throw new Error(`There is no project file ${path}`);
+
+/** The first and the last line of an element, counted from 0. */
+function element(lines: string[], tag: string): [number, number] {
+  const from = lines.findIndex((line) => line.trim() === tag);
+  const to = lines.findIndex((line, i) => i > from && line.trim() === tag.replace('<', '</'));
+  if (from < 0 || to < 0) throw new Error(`${path} has no ${tag}`);
+  return [from, to];
+}
+
+let lines = file.trimEnd().split('\n');
+if (part) {
+  const [from, to] = element(lines, part);
+  const indent = lines[from].search(/\S/);
+  lines = lines.slice(from, to + 1).map((line) => line.slice(indent));
+}
+const marked = mark.map((tag) => element(lines, tag)).map(([a, b]) => ({ range: `${a + 1}-${b + 1}` }));
+---
+
+<Code
+  code={lines.join('\n')}
+  lang={path.slice(path.lastIndexOf('.') + 1)}
+  title={path.slice(path.indexOf('/') + 1)}
+  mark={marked}
+/>

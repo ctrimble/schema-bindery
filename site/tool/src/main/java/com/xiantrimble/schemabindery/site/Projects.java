@@ -1,0 +1,106 @@
+package com.xiantrimble.schemabindery.site;
+
+import com.xiantrimble.schemabindery.runtime.Json;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+/**
+ * Runs the project that Getting started shows, which Maven has built by now, and lists the settings
+ * of the Maven plugin. Writes both as one JSON file.
+ */
+public final class Projects {
+  private Projects() {}
+
+  /** Takes the site's folder, the plugin's descriptor and the file to write. */
+  public static void main(String[] args) throws Exception {
+    Path site = Path.of(args[0]).normalize();
+    Path shop = site.resolve("projects/shop");
+    String schema = "book.json";
+    if (!Files.readString(shop.resolve("src/main/json-schema").resolve(schema))
+        .equals(Files.readString(site.resolve("examples/book").resolve(schema)))) {
+      throw new IllegalStateException("The project and the example have a different " + schema);
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("output", run(shop.resolve("target/classes"), "com.example.App"));
+    out.put("settings", settings(Path.of(args[1]).normalize()));
+    Files.writeString(Path.of(args[2]).normalize(), Json.writePretty(out));
+  }
+
+  private static String run(Path classes, String program) throws IOException, InterruptedException {
+    Process process =
+        new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp",
+                classes + File.pathSeparator + Examples.classPath(),
+                program)
+            .redirectError(ProcessBuilder.Redirect.INHERIT)
+            .start();
+    String text = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    if (process.waitFor() != 0 || text.isBlank()) {
+      throw new IllegalStateException(program + " doesn't work");
+    }
+    return text.strip();
+  }
+
+  /** What can go under {@code <configuration>} for the goal {@code generate}. */
+  private static List<Object> settings(Path descriptor) throws Exception {
+    Element plugin =
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(descriptor.toFile())
+            .getDocumentElement();
+    Element goal =
+        elements(plugin.getElementsByTagName("mojo"))
+            .filter(mojo -> text(mojo, "goal").equals("generate"))
+            .findFirst()
+            .orElseThrow();
+    Map<String, Element> values =
+        elements(goal.getElementsByTagName("configuration").item(0).getChildNodes())
+            .collect(Collectors.toMap(Element::getTagName, value -> value));
+    List<Object> settings = new ArrayList<>();
+    for (Element parameter : elements(goal.getElementsByTagName("parameter")).toList()) {
+      if (!text(parameter, "editable").equals("true")) {
+        continue;
+      }
+      String name = text(parameter, "name");
+      Element value = values.get(name);
+      if (!value.getTextContent().equals("${schemaBindery." + name + "}")) {
+        throw new IllegalStateException(name + " has another name on Maven's command line");
+      }
+      settings.add(
+          Map.of(
+              "name", name,
+              "description", text(parameter, "description"),
+              "standard",
+                  value
+                      .getAttribute("default-value")
+                      .replace("${project.basedir}/", "")
+                      .replace("${project.build.directory}", "target")));
+    }
+    return settings;
+  }
+
+  private static String text(Element element, String child) {
+    return element.getElementsByTagName(child).item(0).getTextContent();
+  }
+
+  private static Stream<Element> elements(NodeList nodes) {
+    return IntStream.range(0, nodes.getLength())
+        .mapToObj(nodes::item)
+        .filter(Element.class::isInstance)
+        .map(Element.class::cast);
+  }
+}
