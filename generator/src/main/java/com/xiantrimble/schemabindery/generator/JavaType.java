@@ -42,7 +42,7 @@ sealed interface JavaType {
     UNION,
     /** A class around a document's single value. */
     WRAPPER,
-    /** An interface with the properties that several records share. */
+    /** An interface with the properties that several classes share. */
     SHARED
   }
 

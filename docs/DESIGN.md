@@ -166,10 +166,12 @@ turns both off.
   small class around a string, the same in both styles. `License.MIT` is a constant,
   `License.of("other")` takes any string, and two with the same text are equal. A known string that
   another rule forbids gets no constant.
-- **`allOf`**: one class with all the properties. When it only adds to one
-  referenced class, it extends that class. This is on trial
-  ([the figures](COMPOUND_RULES.md)): one constant switches it off. Java doesn't let a class extend one nested in it, so a
-  document that extends its own definition copies the members instead.
+- **`allOf`**: one class with all the properties, however deep the `allOf`s are nested. Nothing is
+  inherited. Instead, a class that others build on gets an interface with its getters, such as
+  `PaymentLike`, and every class that builds on it implements that. A class can build on several, and
+  can describe an inherited property again. The interface is left out where a property gets a type
+  that can't stand in for the inherited one, and where Java would see a circle, as in a document that
+  builds on its own definition. This replaced `extends` ([the figures](COMPOUND_RULES.md)).
 - **`not`, `if`/`then`/`else`, dependencies, `unevaluated*`**: they narrow types
   where they rule something out, and are always checked. A property named only in
   `then` becomes a member, but its type is `Object`, since the schema says nothing
@@ -195,8 +197,6 @@ and give back the same schemas. What differs:
   optional property.
 - **Making and changing**: each record has a `builder()` and a `toBuilder()`. The builder starts with
   the values that a `const` fixes. Passing `null` to it writes a `null`.
-- **`allOf`**: a record can't extend, so it repeats the members. The record it builds on and the ones
-  that build on it share an interface, such as `PaymentLike`.
 - **Lists and maps** are copied and can't be changed.
 - An object with more than 240 properties stays a mutable class, since Java limits a record's size.
 
