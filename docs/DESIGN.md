@@ -44,6 +44,7 @@ annotations   the annotations on the generated classes          no dependencies
 runtime       recreate, check and bind                          annotations
 jackson2      Jackson 2 module                                  runtime + Jackson 2
 jackson3      Jackson 3 module                                  runtime + Jackson 3
+validation    a constraint for Jakarta Validation               runtime + its API
 (gson, jsonb  not built yet: one small adapter each             runtime + framework)
 generator     reads schemas, writes Java source, command line   runtime + JavaPoet
 ```
@@ -252,6 +253,28 @@ made in Java.
 An option written inside a `oneOf` is checked as that `oneOf`. One that the `oneOf` only refers to can
 be used on its own as well, so it is checked by its own schema. `validate(value, type)` says which.
 
+### Jakarta Validation
+
+One constraint, `@MatchesSchema`, hands an object to the runtime's own checks and reports each broken
+rule on the path of the Java property it is about. The keywords aren't turned into the standard
+constraints, because those mean something else: `@Pattern` must match the whole text where `pattern`
+may match a part of it, `@Size` counts UTF-16 units where `maxLength` counts characters, and nothing
+there corresponds to `oneOf`, `if` or `unevaluatedProperties`.
+
+- **On the classes**: `--validation` adds it. Without the option the generated code doesn't mention
+  Jakarta Validation, and the constraint can go on a property of the application's own class.
+- **Each problem once**: the constraint checks the whole object, and the generated classes have no
+  `@Valid` inside. A sealed interface doesn't get the constraint, since every class that implements it
+  has it.
+- **Paths**: `lines[1].quantity`, `by[a].n`, `lines[2].<list element>`. What didn't fit counts at the
+  property it was meant for. If there is none, the path leads to `unfitValues`. A missing property is
+  reported at its own path. If the class has no such property, it is the object's path.
+- **A `oneOf` or `anyOf` without a match** is one problem at its own path, not a list of what is wrong
+  with each option.
+- **`null`** passes, as with the standard constraints.
+- **Unions that only refer to their options**: `@MatchesSchema(Shape.class)` on a property checks the
+  value as a `Shape`. An option by itself is only checked by its own schema.
+
 ## 8. Versions
 
 Each document follows the version in its `$schema`. A `$ref` that leads into
@@ -289,6 +312,8 @@ Where the specifications leave room, this project does the following:
 - Every value in the suite against every schema, valid or not. Whatever can be read must come out as
   it went in, and the object must get the answer that the JSON gets. Valid values must all fit the
   strict types, and an object is never refused by a class with properties.
+- Every value of the suite that a class can hold, checked by Hibernate Validator and by Apache BVal
+  through the generated constraint. Both must give the suite's answer.
 - Shuffled keys, files and properties, compared byte for byte.
 - Left out of the suite: the optional tests that treat `format` and
   `contentEncoding` as rules. They are descriptions here.

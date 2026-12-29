@@ -155,6 +155,18 @@ class LenientReadingTest {
 
   @ParameterizedTest
   @EnumSource
+  void aListAsAnOptionKeepsItsPlaces(Style style) throws Exception {
+    Class<?> type =
+        type(
+            "{\"oneOf\":[{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},{\"type\":\"string\"}]}",
+            style);
+    Object list = read(type, "[1,\"two\"]");
+    assertEquals(Arrays.asList(1L, null), get(list, "value"));
+    assertEquals(1, problems(list).size());
+  }
+
+  @ParameterizedTest
+  @EnumSource
   void draft4TellsWholeNumbersFromFractions(Style style) throws Exception {
     Class<?> type =
         type(

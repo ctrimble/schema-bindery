@@ -34,6 +34,10 @@ import java.util.regex.Pattern;
 final class ClassShape {
   /** A field, or a record's component. */
   record Member(Field field, Type type, int index, boolean nullable) {
+    String name() {
+      return field.getName();
+    }
+
     Object get(Object bean) {
       try {
         return field.get(bean);
@@ -156,6 +160,27 @@ final class ClassShape {
       }
       ((Set<String>) values[nulls.index]).add(name);
     }
+  }
+
+  boolean isTuple() {
+    return !positions.isEmpty() || remaining != null;
+  }
+
+  /** The member for a position in a list, or {@code null}. */
+  Member position(int position) {
+    return position < positions.size() ? positions.get(position) : null;
+  }
+
+  /** The map that holds a property without a member of its own, or {@code null}. */
+  Member mapWith(String name, Object bean) {
+    for (Member member : matching.values()) {
+      if (member.get(bean) instanceof Map<?, ?> map && map.containsKey(name)) {
+        return member;
+      }
+    }
+    return others != null && others.get(bean) instanceof Map<?, ?> map && map.containsKey(name)
+        ? others
+        : null;
   }
 
   /** Says whether a null in Java always stands for a null in the JSON, so that absence needs a note. */
