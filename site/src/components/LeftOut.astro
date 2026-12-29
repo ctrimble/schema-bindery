@@ -1,0 +1,23 @@
+---
+/** Says what the short version of some generated files leaves out. */
+import { type JavaFile, leftOut } from '../data/examples';
+
+interface Props {
+  files: JavaFile[];
+}
+
+const { jackson, annotations } = leftOut(Astro.props.files);
+---
+
+<p class="left-out">
+  Shortened for reading. Left out: imports, most methods{jackson && ', the annotations for Jackson'}{
+    annotations.length > 0 && (
+      <>
+        {' '}and{' '}
+        {annotations.map((name, i) => (
+          <>{i > 0 && ', '}<code>@{name}</code></>
+        ))}
+      </>
+    )
+  }.
+</p>

@@ -4,6 +4,7 @@ description: Every keyword is an annotation on the generated classes, so the sch
 tableOfContents: false
 ---
 
+import Example from '../../../components/Example.astro';
 import Use from '../../../components/Use.astro';
 
 ## Whole schemas
@@ -25,6 +26,45 @@ Book.class.getDeclaredField("isbn").getAnnotation(Pattern.class).value();
 
 A schema inside a keyword that has no class of its own, such as an `if`, is JSON text in the keyword's
 annotation. [Every keyword](/reference/keywords/) lists the annotations.
+
+## Trace a class
+
+Every generated type can be followed to the part of a schema that it was made from. Two annotations
+say where that is:
+
+- **`@SchemaDocument`** is on the class around everything in a file. Its `uri` names the document.
+- **`@JsonSchema`** is on each type inside. Its `at` is a JSON Pointer into that document. Without
+  `at`, the type was made from the document as a whole.
+
+Press **Full** on this example to see them:
+
+<Example name="trace" />
+
+- `ShipmentSchema` has `uri = "shipment.json"`, so everything in it comes from that document.
+- `Shipment` has no `at`: it is the document itself.
+- `Address` has `at = "/$defs/address"`, the definition of that name.
+- `ParcelsItem` has `at = "/properties/parcels/items"`, the `items` of the property `parcels`.
+
+A running application can do the same:
+
+<Use name="trace" />
+
+Some types share their place with another one, and `@JsonSchema` says so:
+
+- **An interface for `allOf`**, such as `DatedLike`, has the place of the class it is named after and
+  `shared = true`. [allOf](/mappings/all-of/) has an example.
+- **A record around one value**, such as `Timeout.OfString`, has `part = true`, since the keywords are
+  on the interface around it. Its place is the option it stands for, or that of the interface if the
+  schema only lists types. [Several types](/mappings/basic-types/#several-types) has an example.
+- **A class for one kind of value**, such as the objects of a schema that also allows strings, has the
+  place of that schema and `part = true`.
+
+Only the `Builder` of a record and the `Schemas` class, which lists the documents, have none.
+
+A member with rules that come from another place names it too: `from = "dated.json#/properties/date"`
+in its `@Property`.
+
+The build of this site follows every type of every example this way, and stops if one leads nowhere.
 
 ## What "the same" means
 

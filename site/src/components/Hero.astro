@@ -5,11 +5,13 @@
  * matches stops the build.
  */
 import { example, fileName } from '../data/examples';
+import LeftOut from './LeftOut.astro';
 
 const shown = example('first');
 const schema = shown.schemas[0].text.split('\n');
 const file = shown.styles.mutable.files[0];
 const java = file.short!.split('\n');
+const whole = file.full.split('\n');
 
 const pairs: [string, string][] = [
   ['"required":', '@Required('],
@@ -25,7 +27,7 @@ function find(lines: string[], text: string): number {
 }
 
 const left = new Map(pairs.map(([from], i) => [find(schema, from), i]));
-const right = new Map(pairs.map(([, to], i) => [find(java, to), i]));
+const right = (lines: string[]) => new Map(pairs.map(([, to], i) => [find(lines, to), i]));
 
 type Token = { text: string; kind?: string };
 
@@ -48,8 +50,21 @@ function tokens(line: string, language: 'json' | 'java'): Token[] {
 }
 
 const sheets = [
-  { side: 'from', name: 'book.json', lines: schema, language: 'json' as const, marks: left },
-  { side: 'to', name: fileName(file.path), lines: java, language: 'java' as const, marks: right },
+  {
+    side: 'from',
+    name: 'book.json',
+    language: 'json' as const,
+    versions: [{ version: 'short', lines: schema, marks: left }],
+  },
+  {
+    side: 'to',
+    name: fileName(file.path),
+    language: 'java' as const,
+    versions: [
+      { version: 'short', lines: java, marks: right(java) },
+      { version: 'whole', lines: whole, marks: right(whole) },
+    ],
+  },
 ];
 ---
 
@@ -72,12 +87,22 @@ const sheets = [
     <red-threads>
       <svg aria-hidden="true"></svg>
       {
-        sheets.map(({ side, name, lines, language, marks }) => (
+        sheets.map(({ side, name, language, versions }) => (
           <figure class={`sheet ${side}`}>
-            <figcaption>{name}</figcaption>
-            <pre tabindex="0"><code>{lines.map((line, i) => (
-              <span class:list={['line', { marked: marks.has(i) }]}><span class="words" data-thread={marks.get(i)}>{tokens(line, language).map((token) => token.kind ? <span class={token.kind}>{token.text}</span> : token.text)}</span>{'\n'}</span>
-            ))}</code></pre>
+            <figcaption>
+              {name}
+              {versions.length > 1 && (
+                <span class="versions">
+                  <button type="button" data-version="short" aria-pressed="true">Short</button><button type="button" data-version="whole" aria-pressed="false">Full</button>
+                </span>
+              )}
+            </figcaption>
+            {versions.map(({ version, lines, marks }) => (
+              <pre class={version} hidden={version === 'whole'} tabindex="0"><code>{lines.map((line, i) => (
+                <span class:list={['line', { marked: marks.has(i) }]}><span class="words" data-thread={marks.get(i)}>{tokens(line, language).map((token) => token.kind ? <span class={token.kind}>{token.text}</span> : token.text)}</span>{'\n'}</span>
+              ))}</code></pre>
+            ))}
+            {versions.length > 1 && <div data-short><LeftOut files={[file]} /></div>}
           </figure>
         ))
       }
@@ -94,6 +119,19 @@ const sheets = [
       this.#watch = new ResizeObserver(() => this.draw());
       this.#watch.observe(this);
       document.fonts?.ready.then(() => this.draw());
+      const buttons = [...this.querySelectorAll<HTMLElement>('[data-version]')];
+      for (const button of buttons) {
+        button.addEventListener('click', () => {
+          const version = button.dataset.version!;
+          for (const other of buttons) other.setAttribute('aria-pressed', `${other === button}`);
+          for (const pre of this.querySelectorAll<HTMLElement>('.to pre')) {
+            pre.hidden = !pre.classList.contains(version);
+          }
+          this.querySelector<HTMLElement>('[data-short]')!.hidden = version !== 'short';
+          this.draw();
+        });
+      }
+      this.querySelector('.whole')!.addEventListener('scroll', () => this.draw());
     }
 
     disconnectedCallback() {
@@ -109,6 +147,8 @@ const sheets = [
         return;
       }
       const box = this.getBoundingClientRect();
+      const code = this.querySelector('.to pre:not([hidden])')!;
+      const view = code.getBoundingClientRect();
       svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
       const shapes: SVGElement[] = [];
       const add = (name: string, attributes: Record<string, number | string>) => {
@@ -117,10 +157,12 @@ const sheets = [
         shapes.push(shape);
       };
       for (const start of this.querySelectorAll<HTMLElement>('.from [data-thread]')) {
-        const end = this.querySelector<HTMLElement>(`.to [data-thread="${start.dataset.thread}"]`);
+        const end = code.querySelector<HTMLElement>(`[data-thread="${start.dataset.thread}"]`);
         if (!end) continue;
         const a = start.getBoundingClientRect();
         const b = end.getBoundingClientRect();
+        // A whole file scrolls, so the place may be out of view.
+        if (b.top < view.top || b.bottom > view.bottom) continue;
         const x1 = Math.min(a.right, from.right - 12) - box.left + 8;
         const y1 = a.top + a.height / 2 - box.top;
         // The words start after their indent.
