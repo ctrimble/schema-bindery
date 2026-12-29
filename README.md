@@ -5,6 +5,7 @@ the schema's rules as they do, and can give the schemas back.
 
 This is a first version. [docs/DESIGN.md](docs/DESIGN.md) explains the choices and
 [docs/KEYWORDS.md](docs/KEYWORDS.md) covers every keyword from draft 4 to 2020-12.
+[docs/COMPOUND_RULES.md](docs/COMPOUND_RULES.md) counts how public schemas combine rules and suggests what to change.
 
 ## Generate
 

@@ -156,8 +156,8 @@ turns both off.
   each branch's schema, so no discriminator is needed. If the schema has
   properties of its own, its branches' properties become optional members.
 - **`allOf`**: one class with all the properties. When it only adds to one
-  referenced class, it extends that class. This is on trial: one constant
-  switches it off. Java doesn't let a class extend one nested in it, so a
+  referenced class, it extends that class. This is on trial
+  ([the figures](COMPOUND_RULES.md)): one constant switches it off. Java doesn't let a class extend one nested in it, so a
   document that extends its own definition copies the members instead.
 - **`not`, `if`/`then`/`else`, dependencies, `unevaluated*`**: they narrow types
   where they rule something out, and are always checked. A property named only in
