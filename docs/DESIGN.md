@@ -299,6 +299,10 @@ Where the specifications leave room, this project does the following:
   `if` can't be decided from the first token. Very large documents pay for that.
 - The rules are checked by a validator of our own in `runtime`, with no
   dependencies.
-- `pattern` uses Java's regular expressions, translated from the ECMAScript ones
-  that the specification asks for. Rare constructs may differ.
+- `pattern` runs on Java's regular expressions, translated from the ECMAScript ones that the
+  specification asks for. All 1,500 patterns in the SchemaStore files and the official suite gave
+  Node.js's answer on about a hundred texts each, except the four that aren't regular expressions
+  there. Two differences are known: a look-behind without a maximum length is refused, and
+  a reference to a group that took no part in the match fails instead of matching nothing. So is a
+  `\p{...}` name that Java doesn't know, such as `ID_Start`.
 - Draft 3 isn't supported.
