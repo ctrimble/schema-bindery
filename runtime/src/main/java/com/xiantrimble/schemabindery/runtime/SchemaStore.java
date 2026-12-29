@@ -29,6 +29,7 @@ public final class SchemaStore {
   private final Map<String, Document> unindexed = new LinkedHashMap<>();
   private boolean unevaluated;
   private boolean dynamic;
+  private boolean draft4;
 
   /**
    * Creates an empty store.
@@ -341,6 +342,12 @@ public final class SchemaStore {
     return dynamic;
   }
 
+  /** Whether any of the schemas is in draft 4, where 1.0 isn't an integer. */
+  synchronized boolean usesDraft4() {
+    prepare();
+    return draft4;
+  }
+
   private Resource resource(String uri) {
     Resource found = resources.get(uri);
     return found != null ? found : loadMetaschema(uri);
@@ -383,6 +390,7 @@ public final class SchemaStore {
       uri = Uris.withoutFragment(Uris.resolve(address, id));
     }
     Resource resource = new Resource(uri, document, "", document.root, dialect);
+    draft4 |= !document.metaschema && dialect.draft() == Draft.DRAFT_4;
     document.location = resource.root;
     register(uri, resource);
     resources.putIfAbsent(address, resource);
@@ -483,6 +491,7 @@ public final class SchemaStore {
     }
     String uri = Uris.withoutFragment(Uris.resolve(parent.resource.uri, id));
     Resource resource = new Resource(uri, parent.document, pointer, schema, dialect);
+    draft4 |= !parent.document.metaschema && dialect.draft() == Draft.DRAFT_4;
     register(uri, resource);
     walkSchema(resource.root);
   }

@@ -59,7 +59,7 @@ four frameworks behaving the same.
 
 The generated classes also carry the framework's own annotations for everything
 it can express (`@JsonProperty`, `@JsonAnySetter`, `@JsonValue`, ...). So simple
-classes still work without the adapter. Without it no rules are checked and an
+classes still work without the adapter. Without it no rules are checked, what doesn't fit isn't kept and an
 explicit `null` is left out, and a class that needs it, such as a tuple, fails
 with a message that says so.
 
@@ -224,6 +224,34 @@ On SchemaStore (see [the study](COMPOUND_RULES.md)) it finds conflicts in 8 of 1
 one or more from each by hand, and all were real. The most common is a closed schema: a branch says
 `additionalProperties: false` and doesn't list what the schema around it describes.
 
+### Values that break the rules
+
+Reading takes what it can get. Whether an object follows its schema is a separate question, which
+`Binder.validate` answers with the full list of broken rules, for objects that were read and for those
+made in Java.
+
+- **A broken rule**, such as a pattern, a range or a missing property, changes nothing about reading.
+- **What a member can't hold**, such as a text for an `Integer`, an unknown enum value or a property
+  that a closed class forbids, leaves the member empty. The nearest object keeps the original in
+  `unfitValues`, by its JSON Pointer from there (`{"/status": "lost"}`). It counts when the object is
+  checked, compared and written. A new value in the member replaces it.
+- **In a list or a map**: a list keeps its length, with a `null` where the item was. A map leaves the
+  entry out.
+- **No option of a `oneOf` or `anyOf` matches**: the closest one is taken. That is one whose tag (a
+  `const` or `enum` property) agrees with the value, then the one with the fewest broken rules, then
+  the first in the schema.
+- **Absent, though required and nullable**: `null` in Java stands for the JSON null there. If the
+  property was absent, `unfitValues` says `missing` for it. Remove that entry to mean null.
+- **1.0 in draft 4** isn't an integer. The member gets the 1, and `unfitValues` keeps the 1.0.
+- **What stops the reading**: only a value whose kind is wrong as a whole, such as a list for a class
+  with properties. That includes an unknown value where the whole document is an enum.
+
+`Binder.create().checkOnRead(true)` refuses broken values instead. Writing refuses them unless
+`checkOnWrite(false)` says otherwise, and then writes what was read as it was.
+
+An option written inside a `oneOf` is checked as that `oneOf`. One that the `oneOf` only refers to can
+be used on its own as well, so it is checked by its own schema. `validate(value, type)` says which.
+
 ## 8. Versions
 
 Each document follows the version in its `$schema`. A `$ref` that leads into
@@ -246,7 +274,7 @@ Where the specifications leave room, this project does the following:
 | Choice | Pick | Alternative |
 |---|---|---|
 | Class style | mutable classes with getters and setters | records, with `--style records` |
-| Checking rules | on reading and on writing, each can be turned off | only when asked |
+| Checking rules | on writing and when asked; reading takes what it can | on reading too, or never |
 | `format` | `String`, so no text changes on a round trip | `java.time`, `UUID`, `URI` as an option (not built) |
 | `integer` | `Long`; `Integer` or `BigInteger` if the bounds say so | `BigInteger` with strict types |
 | `number` | `BigDecimal`, exact | `Double` |
@@ -255,11 +283,12 @@ Where the specifications leave room, this project does the following:
 
 - Every schema of the official JSON Schema Test Suite, in every version it
   applies to: classes are generated and compiled, the schema comes back equal,
-  the recreated schema gives the suite's answer for every value, and every valid
-  value survives reading and writing.
+  the recreated schema gives the suite's answer for every value, and so does the
+  object made from the value, which gives the value back unchanged.
 - Both class styles, with the usual and the strict types.
-- Every value in the suite against every schema: whatever the checks accept must
-  fit the strict types and come out as it went in.
+- Every value in the suite against every schema, valid or not. Whatever can be read must come out as
+  it went in, and the object must get the answer that the JSON gets. Valid values must all fit the
+  strict types, and an object is never refused by a class with properties.
 - Shuffled keys, files and properties, compared byte for byte.
 - Left out of the suite: the optional tests that treat `format` and
   `contentEncoding` as rules. They are descriptions here.

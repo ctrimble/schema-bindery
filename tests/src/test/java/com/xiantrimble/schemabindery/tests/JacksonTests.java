@@ -10,7 +10,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
 import com.xiantrimble.schemabindery.generator.Style;
+import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.Json;
+import com.xiantrimble.schemabindery.runtime.Violation;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -49,6 +52,34 @@ abstract class JacksonTests {
       JsonMapper.builder()
           .addModule(new com.xiantrimble.schemabindery.jackson3.SchemaModule())
           .build();
+
+  private static final ObjectMapper LENIENT_TWO =
+      new ObjectMapper()
+          .registerModule(
+              new com.xiantrimble.schemabindery.jackson2.SchemaModule(
+                  Binder.create().checkOnWrite(false)));
+  private static final JsonMapper LENIENT_THREE =
+      JsonMapper.builder()
+          .addModule(
+              new com.xiantrimble.schemabindery.jackson3.SchemaModule(
+                  Binder.create().checkOnWrite(false)))
+          .build();
+  private static final ObjectMapper CHECKING_TWO =
+      new ObjectMapper()
+          .registerModule(
+              new com.xiantrimble.schemabindery.jackson2.SchemaModule(
+                  Binder.create().checkOnRead(true)));
+  private static final JsonMapper CHECKING_THREE =
+      JsonMapper.builder()
+          .addModule(
+              new com.xiantrimble.schemabindery.jackson3.SchemaModule(
+                  Binder.create().checkOnRead(true)))
+          .build();
+
+  private static final Map<String, Mapper> CHECKING =
+      Map.of(
+          "Jackson 2", mapper(CHECKING_TWO::readValue, CHECKING_TWO::writeValueAsString),
+          "Jackson 3", mapper(CHECKING_THREE::readValue, CHECKING_THREE::writeValueAsString));
 
   private static final Map<String, Mapper> MAPPERS =
       Map.of(
@@ -121,9 +152,45 @@ abstract class JacksonTests {
     }
   }
 
+  /** Whatever is wrong with an order, there is an order to look at, and nothing gets lost. */
+  @Test
+  void aBrokenOrderIsStillRead() throws Exception {
+    String broken =
+        """
+        {"id":17,"status":"lost",
+         "customer":{"name":"Ada"},
+         "lines":[{"sku":"apple","quantity":"three","price":0.10}, "pear"],
+         "payment":{"kind":"card","last4":1234},
+         "position":[52.5]}""";
+    for (Mapper mapper :
+        List.of(
+            mapper(LENIENT_TWO::readValue, LENIENT_TWO::writeValueAsString),
+            mapper(LENIENT_THREE::readValue, LENIENT_THREE::writeValueAsString))) {
+      Object order = mapper.read(broken, type("shop.Order"));
+      assertNull(get(order, "id"));
+      assertNull(get(order, "status"));
+      assertEquals("Ada", get(get(order, "customer"), "name"));
+      assertEquals("shop.Order$Card", get(order, "payment").getClass().getName());
+      assertEquals(
+          Map.of("/id", new BigDecimal(17), "/status", "lost", "/lines/1", "pear"),
+          get(order, "unfitValues"));
+      assertTrue(Json.equal(Json.parse(broken), Json.parse(mapper.write(order))));
+      List<String> places =
+          Binder.create().validate(order).stream().map(Violation::at).distinct().sorted().toList();
+      assertEquals(
+          List.of("/id", "/lines/0/quantity", "/lines/1", "/payment", "/status"),
+          places);
+    }
+    for (Mapper mapper : MAPPERS.values()) {
+      Object order = mapper.read(broken, type("shop.Order"));
+      assertThrows(Exception.class, () -> mapper.write(order));
+      assertThrows(Exception.class, () -> mapper.read("[]", type("shop.Order")));
+    }
+  }
+
   @Test
   void brokenRulesAreNamed() {
-    for (Mapper mapper : MAPPERS.values()) {
+    for (Mapper mapper : CHECKING.values()) {
       Exception missing =
           assertThrows(
               Exception.class,

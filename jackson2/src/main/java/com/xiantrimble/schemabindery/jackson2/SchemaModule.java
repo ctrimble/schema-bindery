@@ -39,13 +39,13 @@ import java.util.Map;
  * Order order = mapper.readValue(json, Order.class);
  * }</pre>
  *
- * <p>Values that break their schema are refused, on the way in and on the way out. Pass a {@link
- * Binder} to change that.
+ * <p>It reads whatever it can. {@link Binder#validate} lists the rules that an object breaks. What
+ * breaks a rule isn't written. Pass a {@link Binder} to refuse it on reading too, or to write it.
  */
 public final class SchemaModule extends Module {
   private final transient Binder binder;
 
-  /** A module that checks everything. */
+  /** A module that reads what it can, and refuses to write what breaks a rule. */
   public SchemaModule() {
     this(Binder.create());
   }
