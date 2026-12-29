@@ -1,37 +1,16 @@
 package com.xiantrimble.schemabindery.generator;
 
-import com.xiantrimble.schemabindery.annotation.Draft;
 import com.xiantrimble.schemabindery.runtime.JsonException;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.stream.Stream;
+import java.util.EnumMap;
+import java.util.Map;
 
 /** Runs the generator from the command line. */
 public final class Main {
-  private static final String USAGE =
-      """
-      Generates Java classes from JSON Schema documents.
-
-      Usage: schema-bindery [options] <folder>
-
-        --package <name>   package of the classes (required)
-        --output <folder>  where the source goes (default: generated-sources)
-        --draft <version>  version of documents without $schema: 4, 6, 7, 2019-09 or 2020-12
-                           (default: 2020-12)
-        --no-jackson       leave out Jackson's own annotations
-        --validation       add the constraint that lets Jakarta Validation check the classes
-        --style <style>    mutable, for classes with getters and setters, or records
-                           (default: mutable)
-        --fail-on-conflict write nothing if a schema or a property can never match, and exit with 1.
-                           Without it, conflicts are warnings
-        --strict-types     make every value a schema allows fit the Java type, even if that gives
-                           Object where a class would do
-
-      Reads every .json file under the folder. References between the files are paths relative to
-      each other, or the documents' own addresses.
-      """;
+  private static final String OUTPUT = "--output";
 
   private Main() {}
 
@@ -41,77 +20,60 @@ public final class Main {
   }
 
   static int run(String[] args) {
-    String packageName = null;
     Path output = Path.of("generated-sources");
     Path input = null;
-    Draft draft = Draft.DRAFT_2020_12;
-    boolean jackson = true;
-    boolean strict = false;
-    boolean validation = false;
-    boolean failOnConflict = false;
-    Style style = Style.MUTABLE;
+    Settings settings;
     try {
+      Map<Setting, String> values = new EnumMap<>(Setting.class);
       for (int i = 0; i < args.length; i++) {
-        switch (args[i]) {
-          case "--package" -> packageName = next(args, i++);
-          case "--output" -> output = Path.of(next(args, i++));
-          case "--draft" -> draft = draft(next(args, i++));
-          case "--no-jackson" -> jackson = false;
-          case "--style" -> style = style(next(args, i++));
-          case "--strict-types" -> strict = true;
-          case "--validation" -> validation = true;
-          case "--fail-on-conflict" -> failOnConflict = true;
-          case "--help" -> {
-            System.out.println(USAGE);
-            return 0;
-          }
-          default -> {
-            if (args[i].startsWith("--") || input != null) {
-              throw new IllegalArgumentException("Don't know what to do with " + args[i]);
-            }
-            input = Path.of(args[i]);
-          }
+        if (args[i].equals("--help")) {
+          System.out.println(usage());
+          return 0;
+        }
+        Setting setting = setting(args[i]);
+        if (setting != null) {
+          values.put(setting, setting.takesValue() ? next(args, i++) : setting.flagValue());
+        } else if (args[i].equals(OUTPUT)) {
+          output = Path.of(next(args, i++));
+        } else if (args[i].startsWith("--") || input != null) {
+          throw new IllegalArgumentException("Don't know what to do with " + args[i]);
+        } else {
+          input = Path.of(args[i]);
         }
       }
-      if (packageName == null || input == null) {
-        throw new IllegalArgumentException("A package and a folder are needed");
+      settings = Settings.of(values);
+      if (input == null) {
+        throw new IllegalArgumentException("A folder with schemas is needed");
       }
     } catch (IllegalArgumentException e) {
-      System.err.println(e.getMessage() + "\n\n" + USAGE);
+      System.err.println(e.getMessage() + "\n\n" + usage());
       return 2;
     }
     try {
-      boolean failing = failOnConflict;
-      Generator generator =
-          new Generator(new Options(packageName, draft, jackson, strict, style, validation));
-      try (Stream<Path> files = Files.walk(input)) {
-        for (Path file : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
-          String name = input.relativize(file).toString().replace('\\', '/');
-          try {
-            generator.add(name, Files.readString(file));
-          } catch (JsonException e) {
-            throw new JsonException(name + ": " + e.getMessage(), e);
-          }
-        }
-      }
-      List<Conflict> conflicts = generator.conflicts();
-      conflicts.forEach(
-          conflict -> System.err.println((failing ? "Error: " : "Warning: ") + conflict));
-      if (failing && !conflicts.isEmpty()) {
-        return 1;
-      }
-      List<GeneratedFile> generated = generator.generate();
-      for (GeneratedFile file : generated) {
-        Path target = output.resolve(file.path());
-        Files.createDirectories(target.getParent());
-        Files.writeString(target, file.content());
-      }
-      System.out.println("Wrote " + generated.size() + " files to " + output);
+      SchemaFolder.Result result =
+          new SchemaFolder(input, output, settings, StandardCharsets.UTF_8).generate();
+      result.conflicts().forEach(conflict -> System.err.println("Warning: " + conflict));
+      System.out.println("Wrote " + result.files() + " files to " + output);
       return 0;
+    } catch (ConflictException e) {
+      e.conflicts().forEach(conflict -> System.err.println("Error: " + conflict));
+      return 1;
+    } catch (NoSuchFileException e) {
+      System.err.println("There is no " + e.getFile());
+      return 1;
     } catch (JsonException | IOException e) {
       System.err.println(e.getMessage());
       return 1;
     }
+  }
+
+  private static Setting setting(String flag) {
+    for (Setting setting : Setting.values()) {
+      if (setting.flag().equals(flag)) {
+        return setting;
+      }
+    }
+    return null;
   }
 
   private static String next(String[] args, int i) {
@@ -121,22 +83,41 @@ public final class Main {
     return args[i + 1];
   }
 
-  private static Style style(String text) {
-    return switch (text) {
-      case "mutable" -> Style.MUTABLE;
-      case "records" -> Style.RECORDS;
-      default -> throw new IllegalArgumentException("There is no style " + text);
-    };
+  private static String usage() {
+    StringBuilder out =
+        new StringBuilder(
+            """
+            Generates Java classes from JSON Schema documents.
+
+            Usage: schema-bindery [options] <folder>
+
+            """);
+    option(out, OUTPUT + " <folder>", "where the source goes (default: generated-sources)");
+    for (Setting setting : Setting.values()) {
+      option(
+          out,
+          setting.flag() + (setting.takesValue() ? " " + setting.placeholder() : ""),
+          setting.help());
+    }
+    return out.append(
+            """
+
+            Reads every .json file under the folder. References between the files are paths relative to
+            each other, or the documents' own addresses.
+            """)
+        .toString();
   }
 
-  private static Draft draft(String text) {
-    return switch (text) {
-      case "4" -> Draft.DRAFT_4;
-      case "6" -> Draft.DRAFT_6;
-      case "7" -> Draft.DRAFT_7;
-      case "2019-09" -> Draft.DRAFT_2019_09;
-      case "2020-12" -> Draft.DRAFT_2020_12;
-      default -> throw new IllegalArgumentException("There is no version " + text);
-    };
+  /** Adds a line for an option, and more if its description needs them. */
+  private static void option(StringBuilder out, String name, String help) {
+    StringBuilder line = new StringBuilder(String.format("  %-19s", name));
+    for (String word : help.split(" ")) {
+      if (line.length() + 1 + word.length() > 98) {
+        out.append(line).append('\n');
+        line = new StringBuilder(" ".repeat(21));
+      }
+      line.append(line.toString().isBlank() ? "" : " ").append(word);
+    }
+    out.append(line).append('\n');
   }
 }

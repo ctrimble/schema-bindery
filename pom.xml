@@ -18,6 +18,7 @@
     <module>jackson3</module>
     <module>validation</module>
     <module>generator</module>
+    <module>maven-plugin</module>
     <module>tests</module>
   </modules>
 
@@ -31,6 +32,8 @@
     <validation.version>3.1.1</validation.version>
     <hibernate-validator.version>9.2.0.Final</hibernate-validator.version>
     <junit.version>6.1.3</junit.version>
+    <maven.version>3.9.11</maven.version>
+    <maven-plugin-tools.version>3.16.0</maven-plugin-tools.version>
   </properties>
 
   <dependencyManagement>

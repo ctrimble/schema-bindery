@@ -47,11 +47,21 @@ jackson3      Jackson 3 module                                  runtime + Jackso
 validation    a constraint for Jakarta Validation               runtime + its API
 (gson, jsonb  not built yet: one small adapter each             runtime + framework)
 generator     reads schemas, writes Java source, command line   runtime + JavaPoet
+maven-plugin  runs the generator in a Maven build               generator + Maven's own
 ```
 
 An application needs `annotations`, `runtime` and one adapter. The generator is
-a build-time tool and never reaches the application's classpath. The runtime and
+a build-time tool and never reaches the application's classpath, not even through the plugin. The runtime and
 the generated code need Java 17 (sealed interfaces, and what Jackson 3 needs).
+
+The command line and the plugin run the same class, `SchemaFolder`, and take their settings from one
+list, `Setting`. A setting added there appears on the command line by itself, and the plugin doesn't
+compile until it has it too.
+
+The plugin keeps a record of each execution in `target/schema-bindery`: a hash of the schemas, the
+settings and the generator, and the files it wrote with their hashes. The same hashes mean there is
+nothing to do. The record also says which files to remove when a schema, or a whole execution, is gone.
+Only files that are in a record and start with the generator's comment are ever removed.
 
 The hard binding logic is written once, in `runtime`, and works on plain Java
 values (`Map`, `List`, `String`, `BigDecimal`, `Boolean`, `null`). An adapter
@@ -354,6 +364,10 @@ Where the specifications leave room, this project does the following:
 - Every value of the suite that a class can hold, checked by Hibernate Validator and by Apache BVal
   through the generated constraint. Both must give the suite's answer.
 - Shuffled keys, files and properties, compared byte for byte.
+- Small projects built by Maven in a process of its own: one that compiles and uses its classes, builds
+  with no change, a changed and a deleted schema, broken schemas, conflicts, several executions, test
+  sources, and four modules side by side. `-Dit.maven.home=<folder>` runs them with another Maven. They
+  passed with 3.6.3, 3.9.11 and 4.0.0-rc-7.
 - Left out of the suite: the optional tests that treat `format` and
   `contentEncoding` as rules. They are descriptions here.
 
