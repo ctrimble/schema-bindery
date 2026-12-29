@@ -79,7 +79,8 @@ public final class Binder {
 
   /** Says whether a class was generated from a schema. */
   public static boolean isGenerated(Class<?> type) {
-    return type.isAnnotationPresent(JsonSchema.class);
+    JsonSchema schema = type.getAnnotation(JsonSchema.class);
+    return schema != null && !schema.shared();
   }
 
   /**

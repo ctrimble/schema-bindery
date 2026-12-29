@@ -99,7 +99,14 @@ final class SourceWriter {
   List<GeneratedFile> write() {
     List<Key> keys = new ArrayList<>(plans.keySet());
     keys.sort(Comparator.comparing(key -> names.of(key).toString()));
-    keys.forEach(key -> bases(key).forEach(base -> sharing.add(sharedKey(base))));
+    for (Key key : keys) {
+      for (Key base : bases(key)) {
+        // A class that is too large for a record has other getters, and so has what builds on it.
+        if (isRecord(base) == records) {
+          sharing.add(sharedKey(base));
+        }
+      }
+    }
     keys.removeIf(key -> key.form() == Form.SHARED && !sharing.contains(key));
     for (Key key : keys) {
       Key container = names.containerOf(key);
@@ -387,6 +394,7 @@ final class SourceWriter {
           TypeSpec.recordBuilder(name)
               .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
               .addJavadoc("A value that is $L.\n", article(type))
+              .addAnnotation(origin(key, type))
               .addSuperinterface(self);
       MethodSpec.Builder header = MethodSpec.constructorBuilder().addParameter(component.build());
       if (holdsOthers(type)) {
@@ -537,16 +545,37 @@ final class SourceWriter {
     }
   }
 
-  /** Starts a type with its documentation and the annotations that hold its schema. */
-  private TypeSpec.Builder start(Key key, TypeSpec.Builder out) {
+  /** Says which schema a type comes from. Every type but the builders of records has this. */
+  private static AnnotationSpec.Builder origin(Location from) {
     AnnotationSpec.Builder schema = AnnotationSpec.builder(JsonSchema.class);
-    if (!key.schema().pointer().isEmpty()) {
-      schema.addMember("at", "$L", Metadata.literal(key.schema().pointer()));
+    if (!from.pointer().isEmpty()) {
+      schema.addMember("at", "$L", Metadata.literal(from.pointer()));
     }
-    Draft draft = key.schema().dialect().draft();
-    if (draft != key.schema().document().location().dialect().draft()) {
+    Draft draft = from.dialect().draft();
+    if (draft != from.document().location().dialect().draft()) {
       schema.addMember("draft", "$T.$L", Draft.class, draft);
     }
+    return schema;
+  }
+
+  /**
+   * Where the record around a union's option comes from: the option, or the whole union's schema if
+   * no option stands for this type alone. Either way the union has the keywords.
+   */
+  private AnnotationSpec origin(Key union, JavaType type) {
+    List<Shapes.Branch> own = branches(union).stream().filter(b -> b.type().equals(type)).toList();
+    String at = own.get(0).at();
+    if (own.size() > 1
+        || at.isEmpty()
+        || branches(union).stream().filter(b -> b.at().equals(at)).count() > 1) {
+      return origin(union.schema()).addMember("part", "true").build();
+    }
+    return origin(store.child(union.schema(), at)).addMember("part", "true").build();
+  }
+
+  /** Starts a type with its documentation and the annotations that hold its schema. */
+  private TypeSpec.Builder start(Key key, TypeSpec.Builder out) {
+    AnnotationSpec.Builder schema = origin(key.schema());
     if (key.part()) {
       schema.addMember("part", "true");
     }
@@ -1360,7 +1389,8 @@ final class SourceWriter {
     ClassName type = names.of(new Key(key.schema(), Form.OBJECT, false));
     TypeSpec.Builder out =
         TypeSpec.interfaceBuilder(names.of(key))
-            .addJavadoc("What {@link $T} shares with the types that build on it.\n", type);
+            .addJavadoc("What {@link $T} shares with the types that build on it.\n", type)
+            .addAnnotation(origin(key.schema()).addMember("shared", "true").build());
     Map<String, Set<JavaType>> above = new HashMap<>();
     for (Key base : bases(key)) {
       out.addSuperinterface(names.of(sharedKey(base)));

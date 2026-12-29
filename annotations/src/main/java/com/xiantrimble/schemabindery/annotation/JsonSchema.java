@@ -24,8 +24,15 @@ public @interface JsonSchema {
   Draft[] draft() default {};
 
   /**
-   * True when the type covers only a part of the schema's values, such as the objects of a schema
-   * that also allows strings. The keywords are then on the enclosing type.
+   * True when the keywords are on the enclosing type. That is so for a type that covers only a part
+   * of the schema's values, such as the objects of a schema that also allows strings, and for the
+   * record around an option of a union.
    */
   boolean part() default false;
+
+  /**
+   * True on an interface with the getters that a class shares with those that build on its schema.
+   * That class has the same place, and the keywords.
+   */
+  boolean shared() default false;
 }

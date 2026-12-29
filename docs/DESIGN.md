@@ -115,7 +115,21 @@ the whole document: its address and its version. Inside it:
 - **Names**: two documents can define the same name, since each has a class of its own. A definition
   named like the root gets `Definition` added.
 
-It is the same for every document, so a small change to a schema doesn't move its classes. Side by side
+**Every type leads back to its schema.** The outer class names the document, and `@JsonSchema(at)` on
+each type inside gives the place in it. A test follows that for every type of the official suite. Some
+share their place with another type, and say so:
+
+- **A shared interface**, such as `CardLike`, has the place of its class and `shared = true`.
+- **A record around an option of a union**, such as `OfString`, has the option's place and
+  `part = true`, since the keywords are on the union. If no option stands for that type alone, as in
+  `"type": ["string", "integer"]`, it has the union's place.
+
+- **A class for one kind of a schema's values**, such as `OfObject`, has the schema's place and
+  `part = true`.
+
+Only a record's `Builder` and the `Schemas` class have none.
+
+The layout is the same for every document, so a small change to a schema doesn't move its classes. Side by side
 is also what lets a class share an interface with a definition of its own document. With the
 definitions inside the root's class, Java would see a circle.
 

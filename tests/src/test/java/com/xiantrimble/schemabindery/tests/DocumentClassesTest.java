@@ -1,10 +1,12 @@
 package com.xiantrimble.schemabindery.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.xiantrimble.schemabindery.annotation.Draft;
+import com.xiantrimble.schemabindery.annotation.JsonSchema;
 import com.xiantrimble.schemabindery.annotation.SchemaDocument;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
@@ -35,6 +37,9 @@ class DocumentClassesTest {
         (uri, text) ->
             assertEquals(
                 Json.normalize(Json.parse(text)), Json.normalize(catalog.documents().get(uri))));
+    Map<String, Object> originals = new TreeMap<>();
+    documents.forEach((uri, text) -> originals.put(uri, Json.parse(text)));
+    assertEquals(List.of(), Origins.problems(classes.all("p."), originals));
   }
 
   /** The names of the types side by side in a document's class. */
@@ -170,5 +175,41 @@ class DocumentClassesTest {
     assertSame(
         classes.type("p.LintSchema$Two"),
         classes.type("p.LintSchema$One").getDeclaredField("two").getType());
+  }
+
+  private JsonSchema origin(String type) {
+    return classes.type(type).getAnnotation(JsonSchema.class);
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void everyTypeSaysWhichSchemaItComesFrom(Style style) {
+    documents.put(
+        "job.json",
+        """
+        {"type":"object","allOf":[{"$ref":"#/$defs/timed"}],
+         "properties":{
+           "timeout":{"oneOf":[{"type":"integer"},{"type":"string"},{"$ref":"#/$defs/timed"}]},
+           "id":{"type":["string","integer"]},
+           "tag":{"anyOf":[{"type":"string","minLength":2},{"type":"string","pattern":"^a"},{"type":"integer"}]}},
+         "$defs":{"timed":{"type":"object","properties":{"start":{"type":"string"}}}}}""");
+    generate(style);
+    JsonSchema like = origin("p.JobSchema$TimedLike");
+    assertEquals("/$defs/timed", like.at());
+    assertTrue(like.shared());
+    // An option of its own.
+    JsonSchema option = origin("p.JobSchema$Job$Timeout$OfString");
+    assertEquals("/properties/timeout/oneOf/1", option.at());
+    assertTrue(option.part());
+    assertFalse(origin("p.JobSchema$Job$Timeout").part());
+    // One type of several in one schema.
+    JsonSchema part = origin("p.JobSchema$Job$Id$OfString");
+    assertEquals("/properties/id", part.at());
+    assertTrue(part.part());
+    // One type for two options.
+    JsonSchema both = origin("p.JobSchema$Job$Tag$OfString");
+    assertEquals("/properties/tag", both.at());
+    assertTrue(both.part());
+    assertEquals("/properties/tag/anyOf/2", origin("p.JobSchema$Job$Tag$OfInteger").at());
   }
 }
