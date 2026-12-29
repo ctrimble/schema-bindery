@@ -1248,22 +1248,24 @@ final class SourceWriter {
     values.removeIf(value -> value == null);
     boolean strings = values.stream().allMatch(String.class::isInstance);
     TypeName type = TypeName.get(strings ? String.class : Object.class);
+    Map<Object, Location> branches = new HashMap<>();
+    values.forEach(value -> branches.put(value, shapes.constantBranch(key.schema(), value)));
     Map<Object, String> constants =
         Names.settle(
             values,
             value -> value,
-            SourceWriter::constantName,
+            value -> constantName(value, branches.get(value)),
             value -> value instanceof String text && text.equals(constantName(text)) ? 0 : 1,
             Metadata::json);
     for (Object value : values) {
-      out.addEnumConstant(
-          constants.get(value),
+      TypeSpec.Builder constant =
           TypeSpec.anonymousClassBuilder("$L", javaValue(value))
               .addAnnotation(
                   AnnotationSpec.builder(EnumValue.class)
                       .addMember("value", Metadata.texts(Metadata.json(value)))
-                      .build())
-              .build());
+                      .build());
+      documentation(branches.get(value)).ifPresent(constant::addJavadoc);
+      out.addEnumConstant(constants.get(value), constant.build());
     }
     out.addField(type, "json", Modifier.PRIVATE, Modifier.FINAL);
     out.addMethod(
@@ -1301,6 +1303,17 @@ final class SourceWriter {
     out.addMethod(getter.build());
     out.addMethod(finder.build());
     return out;
+  }
+
+  /** A title names what isn't a text, as in {@code {"const": 1, "title": "Low"}}. */
+  private static String constantName(Object value, Location branch) {
+    if (!(value instanceof String)
+        && branch != null
+        && branch.map().get("title") instanceof String title
+        && title.codePoints().anyMatch(Character::isLetter)) {
+      return Names.constantName(title);
+    }
+    return constantName(value);
   }
 
   private static String constantName(Object value) {

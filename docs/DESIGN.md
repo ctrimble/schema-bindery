@@ -159,6 +159,9 @@ turns both off.
   properties of its own, its branches' properties become optional members.
   A branch without a name of its own is named after its `title`, its tag (`"kind": "add"` gives
   `Add`) or a required property that no other branch has. Failing that, it is `Option2`.
+- **A `oneOf` or `anyOf` of constants**: an enum, as if it were one `enum`. The `title` and
+  `description` of each branch become its constant's Javadoc. A constant that isn't a text is named
+  after its `title`. A branch that refers to an enum defined elsewhere keeps the sealed interface.
 - **`allOf`**: one class with all the properties. When it only adds to one
   referenced class, it extends that class. This is on trial
   ([the figures](COMPOUND_RULES.md)): one constant switches it off. Java doesn't let a class extend one nested in it, so a

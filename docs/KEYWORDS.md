@@ -35,7 +35,7 @@ in the recreated schema. The columns say what else happens.
 | `type` (one) | all | Type | `string` `String`, `integer` `Long` (or what the bounds call for), `number` `BigDecimal`, `boolean` `Boolean`, `array` `List` or a tuple class, `object` a class or `Map`. In draft 4, `1.0` is not an integer; from 6 on it is. |
 | `type` (several) | all | Type | `null` plus one other: that type, nullable. Otherwise a sealed interface with one record per type. |
 | `enum` | all | Type | A Java `enum`. Each constant holds its JSON value, so mixed types (`1`, `"high"`, `{}`) work. `null` in the list makes the member nullable. |
-| `const` | 6+ | Type + Runtime | The type of the value. A required `const` is filled in on a new object. |
+| `const` | 6+ | Type + Runtime | The type of the value. A `oneOf` or `anyOf` of several constants is an enum. A required `const` is filled in on a new object. |
 | `allOf` | all | Type + Runtime | One class with all properties, or a subclass when it is one `$ref` plus additions. |
 | `anyOf`, `oneOf` | all | Type + Runtime | Sealed interface, or optional members when the schema has its own properties. The first matching branch is bound. `oneOf` also fails if a second one matches. |
 | `not` | all | Type + Runtime | Kinds of value that it rules out don't appear in the Java type. |

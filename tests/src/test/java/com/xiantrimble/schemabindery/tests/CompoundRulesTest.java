@@ -1,6 +1,7 @@
 package com.xiantrimble.schemabindery.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
@@ -100,5 +101,53 @@ class CompoundRulesTest {
               {"type":"object","properties":{"v":{"const":"-"}}}]}}}""",
             style);
     assertEquals(Set.of("Option1", "Option2"), nestedNames(nested(thing, "Source")));
+  }
+
+  // Constants
+
+  private static List<String> constants(Class<?> type) {
+    return Arrays.stream(type.getEnumConstants()).map(Object::toString).toList();
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void constantsThatAreEachDescribedBecomeAnEnum(Style style) {
+    String schema =
+        """
+        {"type":"object","properties":{
+          "mode":{"oneOf":[{"const":"auto","description":"Picks one"},
+                           {"enum":["by-hand"],"title":"Asks"},{"type":"null"}]},
+          "level":{"type":"integer",
+                   "anyOf":[{"const":1,"title":"Low"},{"const":2,"title":"High"},{"const":3}]},
+          "some":{"anyOf":[{"enum":["a","b"],"description":"Two"},{"const":"c"}]}}}""";
+    Class<?> thing = type(schema, style);
+    assertEquals(List.of("AUTO", "BY_HAND"), constants(nested(thing, "Mode")));
+    assertEquals(List.of("LOW", "HIGH", "VALUE_3"), constants(nested(thing, "Level")));
+    assertEquals(List.of("A", "B", "C"), constants(nested(thing, "Some")));
+    survives(thing, "{\"mode\":\"by-hand\",\"level\":2,\"some\":\"c\"}");
+    survives(thing, "{\"mode\":null}");
+    String source =
+        new Generator(Options.of("p").withStyle(style))
+            .add("thing.json", schema).generate().stream()
+                .map(GeneratedFile::content)
+                .collect(Collectors.joining());
+    assertTrue(source.contains("* Picks one"));
+  }
+
+  @ParameterizedTest
+  @EnumSource
+  void aListWithSomethingElseInItIsNoEnum(Style style) {
+    Class<?> thing =
+        type(
+            """
+            {"type":"object","$defs":{"known":{"enum":["a","b"]}},"properties":{
+              "defined":{"anyOf":[{"$ref":"#/$defs/known"},{"const":"c"}]},
+              "one":{"oneOf":[{"const":"only"}]},
+              "limit":{"oneOf":[{"const":"none"},{"type":"integer"}]}}}""",
+            style);
+    assertEquals(Set.of("Known", "Defined", "Limit"), nestedNames(thing));
+    assertTrue(nested(thing, "Defined").isInterface());
+    assertTrue(nested(thing, "Limit").isInterface());
+    survives(thing, "{\"defined\":\"c\",\"one\":\"only\",\"limit\":4}");
   }
 }
