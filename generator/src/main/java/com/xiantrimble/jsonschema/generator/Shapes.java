@@ -1,0 +1,1011 @@
+package com.xiantrimble.jsonschema.generator;
+
+import com.xiantrimble.jsonschema.annotation.Draft;
+import com.xiantrimble.jsonschema.generator.Facts.Kind;
+import com.xiantrimble.jsonschema.generator.JavaType.Form;
+import com.xiantrimble.jsonschema.generator.JavaType.Generated;
+import com.xiantrimble.jsonschema.generator.JavaType.Key;
+import com.xiantrimble.jsonschema.generator.JavaType.ListOf;
+import com.xiantrimble.jsonschema.generator.JavaType.MapOf;
+import com.xiantrimble.jsonschema.generator.JavaType.Scalar;
+import com.xiantrimble.jsonschema.runtime.Json;
+import com.xiantrimble.jsonschema.runtime.Patterns;
+import com.xiantrimble.jsonschema.runtime.SchemaStore;
+import com.xiantrimble.jsonschema.runtime.SchemaStore.Location;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+
+/**
+ * Decides which Java type a schema gets.
+ *
+ * <p>The rule is to start from what the schema rules out and pick the narrowest type that covers the
+ * rest. A type promises only what the schema guarantees. Everything finer is checked at run time.
+ *
+ * <p>Two choices go further than that, because the strict answer would be {@code Object} almost
+ * everywhere: a schema that lists properties but no type is taken to be about objects, and an
+ * {@code integer} without bounds is a {@code Long}. Strict types leave both out.
+ */
+final class Shapes {
+  /** Turn this off to have {@code allOf} always copy properties and never extend a class. */
+  static final boolean INHERIT = true;
+
+  private static final Set<String> SHAPING =
+      Set.of("enum", "const", "properties", "patternProperties", "items", "prefixItems");
+  private static final EnumSet<Kind> VALUES = EnumSet.complementOf(EnumSet.of(Kind.NULL));
+
+  private final SchemaStore store;
+  private final Facts facts;
+  private final Map<Location, JavaType> known = new HashMap<>();
+  private final Map<Location, JavaType> answers = new HashMap<>();
+  private final Map<Location, JavaType> contents = new HashMap<>();
+  private final Map<Location, JavaType> guesses = new HashMap<>();
+  private Set<Location> used = new HashSet<>();
+
+  private final boolean strict;
+
+  Shapes(SchemaStore store, boolean strict) {
+    this.strict = strict;
+    this.store = store;
+    this.facts = new Facts(store);
+  }
+
+  /** A member of a generated class. */
+  record Member(
+      String name, JavaType type, boolean nullable, boolean required, Location schema, String from) {}
+
+  /** A map for the properties that match a pattern. */
+  record Matching(String pattern, JavaType value) {}
+
+  /** A class with a member per property. */
+  record ObjectPlan(
+      Generated base, List<Member> members, List<Matching> matching, JavaType others) {}
+
+  /** A class with a member per position. */
+  record TuplePlan(List<Member> positions, JavaType rest) {}
+
+  /** A sealed interface's possible types, in the order they are tried. */
+  record Branch(JavaType type, List<String> when, String at) {}
+
+  // The type of a schema
+
+  boolean nullable(Location schema) {
+    return facts.of(schema).possible().contains(Kind.NULL);
+  }
+
+  JavaType typeOf(Location schema) {
+    JavaType found = known.get(schema);
+    if (found == null && guesses.isEmpty()) {
+      found = answers.get(schema);
+    }
+    if (found != null) {
+      return found;
+    }
+    if (schema.schema() instanceof Boolean allowed) {
+      return allowed ? JavaType.ANY : JavaType.NEVER;
+    }
+    if (guesses.containsKey(schema)) {
+      used.add(schema);
+      return guesses.get(schema);
+    }
+    return settle(schema);
+  }
+
+  /**
+   * Finds the type of a schema that may contain itself. It starts from a guess, that the schema
+   * gets a type of its own, and tries again with the outcome until the two agree.
+   */
+  private JavaType settle(Location schema) {
+    Set<Location> outer = used;
+    boolean first = guesses.isEmpty();
+    JavaType guess = new Generated(new Key(schema, Form.UNION, false), Form.UNION);
+    JavaType result = null;
+    boolean settled = false;
+    Set<Location> inner = new HashSet<>();
+    for (int i = 0; i < 4 && !settled; i++) {
+      used = new HashSet<>();
+      guesses.put(schema, guess);
+      result = compute(schema);
+      guesses.remove(schema);
+      inner = used;
+      settled = !inner.remove(schema) || result.equals(guess);
+      guess = result;
+    }
+    if (!settled) {
+      // A list of itself, for example. A document has a class that can stand for it. Anywhere else
+      // the inner one stays untyped.
+      boolean document = schema.pointer().isEmpty();
+      guess =
+          document
+              ? new Generated(new Key(schema, Form.WRAPPER, false), Form.WRAPPER)
+              : JavaType.ANY;
+      used = new HashSet<>();
+      guesses.put(schema, guess);
+      result = compute(schema);
+      guesses.remove(schema);
+      inner = used;
+      inner.remove(schema);
+      if (document) {
+        contents.put(schema, result);
+        result = guess;
+      }
+    }
+    used = outer;
+    used.addAll(inner);
+    if (inner.isEmpty() && (settled || schema.pointer().isEmpty())) {
+      known.put(schema, result);
+    } else if (first) {
+      // This depends on where the question started, so it only answers the same question again.
+      answers.put(schema, result);
+    }
+    return result;
+  }
+
+  /** The class that a document gets, whatever its root allows. */
+  Generated rootClass(Location root) {
+    JavaType type = typeOf(root);
+    if (type instanceof Generated generated && generated.key().schema().equals(root)) {
+      return generated;
+    }
+    if (root.map() != null && type instanceof Generated generated && generated.form() == Form.OBJECT) {
+      // The root only refers to an object described elsewhere. It gets the same members.
+      return objectClass(root, false);
+    }
+    return new Generated(new Key(root, Form.WRAPPER, false), Form.WRAPPER);
+  }
+
+  /** The type of the value inside a document's wrapper class. */
+  JavaType content(Location root) {
+    JavaType type = typeOf(root);
+    return contents.getOrDefault(root, type);
+  }
+
+  private JavaType compute(Location schema) {
+    if (schema.document().metaschema()) {
+      return JavaType.ANY;
+    }
+    Location same = alias(schema);
+    if (same != null) {
+      return typeOf(same);
+    }
+    EnumSet<Kind> kinds = valueKinds(schema);
+    if (kinds.isEmpty()) {
+      return nullable(schema) ? JavaType.ANY : JavaType.NEVER;
+    }
+    JavaType listed = listedValues(schema);
+    if (listed != null) {
+      return listed;
+    }
+    boolean object = kinds.equals(EnumSet.of(Kind.OBJECT)) || !strict && kinds.equals(VALUES);
+    if (object && !sureNames(schema).isEmpty()) {
+      return objectClass(schema, false);
+    }
+    List<Branch> branches = branches(schema);
+    if (branches != null) {
+      Set<JavaType> types = new LinkedHashSet<>();
+      branches.forEach(branch -> types.add(branch.type()));
+      return types.size() == 1
+          ? types.iterator().next()
+          : new Generated(new Key(schema, Form.UNION, false), Form.UNION);
+    }
+    if (object && !names(schema).isEmpty()) {
+      return objectClass(schema, false);
+    }
+    if (kinds.equals(VALUES)) {
+      return strict ? JavaType.ANY : impliedType(schema);
+    }
+    return single(kinds) ? kindType(schema, kinds, false) : JavaType.ANY;
+  }
+
+  /** The type of a schema that names no type and lists no properties. */
+  private JavaType impliedType(Location schema) {
+    for (Location part : together(schema)) {
+      if (part.map().get("items") != null || part.map().get("prefixItems") != null) {
+        return arrayType(schema, false);
+      }
+    }
+    for (Location part : together(schema)) {
+      if (part.map().get("additionalProperties") instanceof Map
+          || !Facts.named(store, part, "patternProperties").isEmpty()) {
+        return mapType(schema);
+      }
+    }
+    return JavaType.ANY;
+  }
+
+  /**
+   * The one schema that gives this one its type, if the rest of it only adds rules or descriptions,
+   * as in a {@code $ref} with a {@code description} beside it.
+   */
+  private Location alias(Location schema) {
+    if (shapes(schema)) {
+      return null;
+    }
+    List<Location> links = new ArrayList<>(Facts.references(store, schema));
+    if (!Facts.referenceStandsAlone(schema)) {
+      if (Facts.hasOpenReference(store, schema)) {
+        return null;
+      }
+      links.addAll(Facts.list(store, schema, "allOf"));
+    }
+    Location only = null;
+    for (Location link : links) {
+      if (!isAnything(link)) {
+        if (only != null) {
+          return null;
+        }
+        only = link;
+      }
+    }
+    if (only == null
+        || !valueKinds(only).equals(valueKinds(schema))
+        || !names(only).equals(names(schema))) {
+      return null;
+    }
+    return only;
+  }
+
+  /** True when a schema's own keywords say what the value looks like. */
+  private boolean shapes(Location schema) {
+    if (schema.map() == null || Facts.referenceStandsAlone(schema)) {
+      return false;
+    }
+    for (String keyword : SHAPING) {
+      if (schema.map().containsKey(keyword)) {
+        return true;
+      }
+    }
+    for (Group group : ownGroups(schema)) {
+      for (Location branch : group.branches()) {
+        if (shapes(branch) || branch.map() != null && !Facts.references(store, branch).isEmpty()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** True when a schema has nothing to say about types. */
+  private boolean isAnything(Location schema) {
+    if (schema.map() == null) {
+      return Boolean.TRUE.equals(schema.schema());
+    }
+    for (Location part : together(schema)) {
+      if (shapes(part)) {
+        return false;
+      }
+    }
+    return facts.of(schema).possible().size() == Kind.values().length;
+  }
+
+  private EnumSet<Kind> valueKinds(Location schema) {
+    EnumSet<Kind> kinds = EnumSet.copyOf(facts.of(schema).possible());
+    kinds.remove(Kind.NULL);
+    return kinds;
+  }
+
+  private static boolean single(EnumSet<Kind> kinds) {
+    return kinds.size() == 1 || kinds.equals(EnumSet.of(Kind.INTEGER, Kind.FRACTION));
+  }
+
+  private JavaType kindType(Location schema, EnumSet<Kind> kinds, boolean part) {
+    if (kinds.contains(Kind.FRACTION)) {
+      return Scalar.DECIMAL;
+    }
+    return switch (kinds.iterator().next()) {
+      case BOOLEAN -> Scalar.BOOLEAN;
+      case STRING -> Scalar.STRING;
+      case INTEGER -> integerType(schema);
+      case ARRAY -> arrayType(schema, part);
+      case OBJECT -> names(schema).isEmpty() ? mapType(schema) : objectClass(schema, part);
+      default -> JavaType.ANY;
+    };
+  }
+
+  private static Generated objectClass(Location schema, boolean part) {
+    return new Generated(new Key(schema, Form.OBJECT, part), Form.OBJECT);
+  }
+
+  private JavaType integerType(Location schema) {
+    BigDecimal min = null;
+    BigDecimal max = null;
+    for (Location part : together(schema)) {
+      for (String keyword : List.of("minimum", "exclusiveMinimum")) {
+        if (part.map().get(keyword) instanceof BigDecimal limit) {
+          min = min == null ? limit : min.max(limit);
+        }
+      }
+      for (String keyword : List.of("maximum", "exclusiveMaximum")) {
+        if (part.map().get(keyword) instanceof BigDecimal limit) {
+          max = max == null ? limit : max.min(limit);
+        }
+      }
+    }
+    BigDecimal longMin = BigDecimal.valueOf(Long.MIN_VALUE);
+    BigDecimal longMax = BigDecimal.valueOf(Long.MAX_VALUE);
+    if (min != null && min.compareTo(longMin) < 0 || max != null && max.compareTo(longMax) > 0) {
+      return Scalar.BIG_INTEGER;
+    }
+    if (min != null
+        && max != null
+        && min.compareTo(BigDecimal.valueOf(Integer.MIN_VALUE)) >= 0
+        && max.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0) {
+      return Scalar.INTEGER;
+    }
+    boolean unbounded = min == null || max == null;
+    return strict && unbounded ? Scalar.BIG_INTEGER : Scalar.LONG;
+  }
+
+  // Values that the schema lists
+
+  /** The values an {@code enum} or {@code const} leaves, or {@code null} if there is neither. */
+  List<Object> enumValues(Location schema) {
+    List<Object> out = null;
+    for (Location part : together(schema)) {
+      for (List<?> values : ownValues(part)) {
+        if (out == null) {
+          out = new ArrayList<>(values);
+        } else {
+          out.removeIf(value -> values.stream().noneMatch(v -> Json.equal(v, value)));
+        }
+      }
+    }
+    if (out == null) {
+      return null;
+    }
+    EnumSet<Kind> possible = facts.of(schema).possible();
+    List<Object> distinct = new ArrayList<>();
+    for (Object value : out) {
+      if (possible.contains(Facts.kind(value))
+          && distinct.stream().noneMatch(v -> Json.equal(v, value))) {
+        distinct.add(value);
+      }
+    }
+    return distinct;
+  }
+
+  private static List<List<?>> ownValues(Location part) {
+    List<List<?>> out = new ArrayList<>();
+    if (!part.dialect().validation()) {
+      return out;
+    }
+    if (hasConst(part)) {
+      List<Object> one = new ArrayList<>();
+      one.add(part.map().get("const"));
+      out.add(one);
+    }
+    if (part.map().get("enum") instanceof List<?> values) {
+      out.add(values);
+    }
+    return out;
+  }
+
+  private static boolean hasConst(Location part) {
+    return part.map().containsKey("const") && part.dialect().draft().from(Draft.DRAFT_6);
+  }
+
+  private JavaType listedValues(Location schema) {
+    List<Object> values = enumValues(schema);
+    if (values == null) {
+      return null;
+    }
+    values.removeIf(value -> value == null);
+    if (values.isEmpty()) {
+      return JavaType.ANY;
+    }
+    if (values.stream().allMatch(Boolean.class::isInstance)) {
+      return Scalar.BOOLEAN;
+    }
+    List<Location> owners = new ArrayList<>();
+    boolean constant = false;
+    for (Location part : together(schema)) {
+      if (!ownValues(part).isEmpty()) {
+        owners.add(part);
+        constant |= hasConst(part);
+      }
+    }
+    if (constant) {
+      return typeOfValue(values.get(0));
+    }
+    Location owner = owners.size() == 1 ? owners.get(0) : schema;
+    return new Generated(new Key(owner, Form.ENUM, false), Form.ENUM);
+  }
+
+  private static JavaType typeOfValue(Object value) {
+    return switch (Facts.kind(value)) {
+      case STRING -> Scalar.STRING;
+      case BOOLEAN -> Scalar.BOOLEAN;
+      case INTEGER -> {
+        BigDecimal number = (BigDecimal) value;
+        yield number.abs().compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) <= 0
+            ? Scalar.LONG
+            : Scalar.BIG_INTEGER;
+      }
+      case FRACTION -> Scalar.DECIMAL;
+      case ARRAY -> new ListOf(JavaType.ANY);
+      case OBJECT -> new MapOf(JavaType.ANY);
+      case NULL -> JavaType.ANY;
+    };
+  }
+
+  /** The value a property must have, or {@code null} if there is a choice. */
+  Object constant(Location schema) {
+    List<Object> values = schema.map() == null ? null : enumValues(schema);
+    return values != null && values.size() == 1 ? values.get(0) : null;
+  }
+
+  // Schemas that apply together, and those that are alternatives
+
+  /**
+   * The schemas that all apply to the same value: this one, what its {@code $ref} leads to, and the
+   * branches of {@code allOf}, all the way down. Booleans are left out.
+   */
+  private List<Location> together(Location schema) {
+    Set<Location> out = new LinkedHashSet<>();
+    collect(schema, out, new HashSet<>());
+    return List.copyOf(out);
+  }
+
+  private void collect(Location schema, Set<Location> out, Set<Location> seen) {
+    if (schema.map() == null || !seen.add(schema)) {
+      return;
+    }
+    if (!Facts.referenceStandsAlone(schema)) {
+      out.add(schema);
+    }
+    Facts.references(store, schema).forEach(target -> collect(target, out, seen));
+    if (!Facts.referenceStandsAlone(schema)) {
+      Facts.list(store, schema, "allOf").forEach(branch -> collect(branch, out, seen));
+    }
+  }
+
+  /** The alternatives of one {@code anyOf} or {@code oneOf}. */
+  private record Group(Location owner, String keyword, List<Location> branches) {}
+
+  private List<Group> ownGroups(Location schema) {
+    List<Group> out = new ArrayList<>();
+    for (String keyword : List.of("anyOf", "oneOf")) {
+      List<Location> branches = Facts.list(store, schema, keyword);
+      if (!branches.isEmpty()) {
+        out.add(new Group(schema, keyword, branches));
+      }
+    }
+    return out;
+  }
+
+  private List<Group> groups(Location schema) {
+    List<Group> out = new ArrayList<>();
+    together(schema).forEach(part -> out.addAll(ownGroups(part)));
+    return out;
+  }
+
+  /**
+   * The types a schema's values are split into, or {@code null} if no split helps.
+   *
+   * <p>Either the branches of the schema's one {@code anyOf} or {@code oneOf}, or the kinds of value
+   * it allows.
+   */
+  List<Branch> branches(Location schema) {
+    List<Group> groups = groups(schema);
+    groups.removeIf(group -> group.branches().stream().noneMatch(branch -> !isAnything(branch)));
+    if (groups.size() == 1) {
+      List<Branch> branches = alternatives(schema, groups.get(0));
+      if (branches != null && !branches.isEmpty()) {
+        return branches;
+      }
+    }
+    return kindBranches(schema);
+  }
+
+  private List<Branch> alternatives(Location schema, Group group) {
+    String at = group.owner().pointer();
+    if (group.owner().document() != schema.document() || !at.startsWith(schema.pointer())) {
+      return null;
+    }
+    EnumSet<Kind> allowed = valueKinds(schema);
+    JavaType around =
+        single(allowed) && names(schema).isEmpty()
+            ? kindType(schema, allowed, false)
+            : JavaType.ANY;
+    List<Branch> out = new ArrayList<>();
+    Set<JavaType> types = new HashSet<>();
+    for (Location branch : group.branches()) {
+      EnumSet<Kind> kinds = valueKinds(branch);
+      kinds.retainAll(allowed);
+      if (kinds.isEmpty()) {
+        continue;
+      }
+      JavaType type = meet(around, typeOf(branch));
+      if (type instanceof JavaType.Any) {
+        return null;
+      }
+      if (type instanceof JavaType.Never) {
+        continue;
+      }
+      types.add(type);
+      out.add(
+          new Branch(
+              type, List.of(), branch.pointer().substring(schema.pointer().length())));
+    }
+    return out;
+  }
+
+  private List<Branch> kindBranches(Location schema) {
+    EnumSet<Kind> kinds = valueKinds(schema);
+    if (kinds.equals(VALUES) || single(kinds) || kinds.isEmpty()) {
+      return null;
+    }
+    List<Branch> out = new ArrayList<>();
+    for (Kind kind : List.of(Kind.STRING, Kind.BOOLEAN, Kind.INTEGER, Kind.ARRAY, Kind.OBJECT)) {
+      if (kind == Kind.INTEGER && kinds.contains(Kind.FRACTION)) {
+        out.add(new Branch(Scalar.DECIMAL, List.of("number"), ""));
+      } else if (kinds.contains(kind)) {
+        String name = kind.name().toLowerCase(java.util.Locale.ROOT);
+        out.add(new Branch(kindType(schema, EnumSet.of(kind), true), List.of(name), ""));
+      }
+    }
+    return out;
+  }
+
+  // Objects
+
+  /** Every property that a schema mentions, wherever it does so, in the schema's order. */
+  Set<String> names(Location schema) {
+    Set<String> out = new LinkedHashSet<>();
+    names(schema, out, new HashSet<>(), true);
+    return out;
+  }
+
+  /** The properties that a schema mentions outside of alternatives and conditions. */
+  private Set<String> sureNames(Location schema) {
+    Set<String> out = new LinkedHashSet<>();
+    names(schema, out, new HashSet<>(), false);
+    return out;
+  }
+
+  private void names(Location schema, Set<String> out, Set<Location> seen, boolean all) {
+    if (schema.map() == null || !seen.add(schema)) {
+      return;
+    }
+    List<Location> next = new ArrayList<>(Facts.references(store, schema));
+    if (!Facts.referenceStandsAlone(schema)) {
+      out.addAll(Facts.named(store, schema, "properties").keySet());
+      next.addAll(Facts.list(store, schema, "allOf"));
+      if (all) {
+        ownGroups(schema).forEach(group -> next.addAll(group.branches()));
+        for (String keyword : List.of("if", "then", "else")) {
+          Location location = Facts.single(store, schema, keyword);
+          if (location != null && schema.map().containsKey("if")) {
+            next.add(location);
+          }
+        }
+        next.addAll(Facts.named(store, schema, "dependentSchemas").values());
+        next.addAll(Facts.named(store, schema, "dependencies").values());
+      }
+    }
+    next.forEach(location -> names(location, out, seen, all));
+  }
+
+  /** What is known about a part of a value: its type, and whether it can be null. */
+  private record Known(JavaType type, boolean nullable) {
+    static final Known NOTHING = new Known(JavaType.ANY, true);
+    static final Known IMPOSSIBLE = new Known(JavaType.NEVER, false);
+  }
+
+  private Known known(Location schema) {
+    return new Known(typeOf(schema), nullable(schema));
+  }
+
+  private Known both(Known a, Known b) {
+    return new Known(meet(a.type, b.type), a.nullable && b.nullable);
+  }
+
+  private Known either(Known a, Known b) {
+    return new Known(join(a.type, b.type), a.nullable || b.nullable);
+  }
+
+  /**
+   * Walks a schema and everything that applies with it, combining what each says about one part of
+   * the value.
+   */
+  private Known about(
+      Location schema, Kind container, Function<Location, Known> own, Set<Location> seen) {
+    if (schema.schema() instanceof Boolean allowed) {
+      return allowed ? Known.NOTHING : Known.IMPOSSIBLE;
+    }
+    if (!facts.of(schema).possible().contains(container)) {
+      return Known.IMPOSSIBLE;
+    }
+    if (!seen.add(schema)) {
+      return Known.NOTHING;
+    }
+    Known out = Known.NOTHING;
+    if (!Facts.referenceStandsAlone(schema)) {
+      out = both(out, own.apply(schema));
+    }
+    for (Location target : Facts.references(store, schema)) {
+      out = both(out, about(target, container, own, seen));
+    }
+    if (!Facts.referenceStandsAlone(schema)) {
+      for (Location branch : Facts.list(store, schema, "allOf")) {
+        out = both(out, about(branch, container, own, seen));
+      }
+      for (Group group : ownGroups(schema)) {
+        Known any = Known.IMPOSSIBLE;
+        for (Location branch : group.branches()) {
+          any = either(any, about(branch, container, own, seen));
+        }
+        out = both(out, any);
+      }
+      Location condition = Facts.single(store, schema, "if");
+      if (condition != null) {
+        Known then = about(condition, container, own, seen);
+        Location first = Facts.single(store, schema, "then");
+        Location second = Facts.single(store, schema, "else");
+        then = first == null ? then : both(then, about(first, container, own, seen));
+        Known otherwise =
+            second == null ? Known.NOTHING : about(second, container, own, seen);
+        out = both(out, either(then, otherwise));
+      }
+    }
+    seen.remove(schema);
+    return out;
+  }
+
+  private Known property(Location schema, String name) {
+    return about(schema, Kind.OBJECT, part -> ownProperty(part, name), new HashSet<>());
+  }
+
+  private Known ownProperty(Location part, String name) {
+    Known out = Known.NOTHING;
+    boolean mentioned = false;
+    Location declared = Facts.named(store, part, "properties").get(name);
+    if (declared != null) {
+      mentioned = true;
+      out = known(declared);
+    }
+    for (Map.Entry<String, Location> pattern :
+        Facts.named(store, part, "patternProperties").entrySet()) {
+      if (Patterns.compile(pattern.getKey()).matcher(name).find()) {
+        mentioned = true;
+        out = both(out, known(pattern.getValue()));
+      }
+    }
+    Location others = Facts.single(store, part, "additionalProperties");
+    return mentioned || others == null ? out : known(others);
+  }
+
+  /** The type of properties that no part of the schema mentions, by name or by pattern. */
+  private JavaType others(Location schema) {
+    JavaType out = JavaType.ANY;
+    for (Location part : together(schema)) {
+      Location others = Facts.single(store, part, "additionalProperties");
+      if (others != null) {
+        out = meet(out, typeOf(others));
+      }
+    }
+    return out;
+  }
+
+  private JavaType mapType(Location schema) {
+    JavaType value = others(schema);
+    for (Matching matching : matching(schema)) {
+      value = join(value, matching.value());
+    }
+    return new MapOf(value instanceof JavaType.Never ? JavaType.ANY : value);
+  }
+
+  private List<Matching> matching(Location schema) {
+    Map<String, JavaType> out = new java.util.TreeMap<>();
+    for (Location part : together(schema)) {
+      Facts.named(store, part, "patternProperties")
+          .forEach((pattern, value) -> out.merge(pattern, typeOf(value), this::meet));
+    }
+    List<Matching> list = new ArrayList<>();
+    out.forEach((pattern, type) -> list.add(new Matching(pattern, type)));
+    return list;
+  }
+
+  private Set<String> required(Location schema) {
+    Set<String> out = new HashSet<>();
+    for (Location part : together(schema)) {
+      if (part.map().get("required") instanceof List<?> names) {
+        names.forEach(name -> out.add(String.valueOf(name)));
+      }
+    }
+    return out;
+  }
+
+  ObjectPlan objectPlan(Key key) {
+    Location schema = key.schema();
+    Generated base = INHERIT && !key.part() ? base(schema) : null;
+    Set<String> inherited = base == null ? Set.of() : names(base.key().schema());
+    Set<String> required = required(schema);
+    Map<String, Location> own = Facts.referenceStandsAlone(schema)
+        ? Map.of()
+        : Facts.named(store, schema, "properties");
+    List<Member> members = new ArrayList<>();
+    for (String name : names(schema)) {
+      if (inherited.contains(name)) {
+        continue;
+      }
+      Known known = property(schema, name);
+      boolean never = known.type() instanceof JavaType.Never && !known.nullable();
+      if (never && !own.containsKey(name)) {
+        continue;
+      }
+      Location declared = own.containsKey(name) ? own.get(name) : declaration(schema, name);
+      members.add(
+          new Member(
+              name,
+              never ? JavaType.ANY : known.type(),
+              !never && known.nullable(),
+              required.contains(name),
+              declared,
+              own.containsKey(name) && !key.part() ? "" : from(schema, declared)));
+    }
+    return new ObjectPlan(
+        base,
+        members,
+        base == null ? matching(schema) : List.of(),
+        base == null ? others(schema) : JavaType.NEVER);
+  }
+
+  /** The first place that declares a property. */
+  private Location declaration(Location schema, String name) {
+    Set<Location> seen = new LinkedHashSet<>();
+    names(schema, new LinkedHashSet<>(), seen, true);
+    for (Location part : seen) {
+      if (!Facts.referenceStandsAlone(part)) {
+        Location declared = Facts.named(store, part, "properties").get(name);
+        if (declared != null) {
+          return declared;
+        }
+      }
+    }
+    throw new IllegalStateException("Nothing declares " + name + " in " + schema);
+  }
+
+  /** A pointer from the class's schema if the property is declared inside it, or else its address. */
+  private static String from(Location schema, Location declared) {
+    return declared.document() == schema.document()
+            && declared.pointer().startsWith(schema.pointer() + "/")
+        ? declared.pointer().substring(schema.pointer().length())
+        : declared.toString();
+  }
+
+  /**
+   * The class to extend, or {@code null}.
+   *
+   * <p>A class can extend another when it only adds to it: the schema refers to exactly one other
+   * object, and gives none of its properties a different type.
+   */
+  private Generated base(Location schema) {
+    if (Facts.referenceStandsAlone(schema)) {
+      return null;
+    }
+    List<Location> targets = new ArrayList<>(Facts.references(store, schema));
+    for (Location branch : Facts.list(store, schema, "allOf")) {
+      if (branch.map() == null) {
+        continue;
+      }
+      List<Location> inner = Facts.references(store, branch);
+      if (inner.isEmpty()) {
+        // A branch that refers to nothing itself may still do so further down.
+        if (together(branch).stream().anyMatch(part -> !Facts.references(store, part).isEmpty())) {
+          return null;
+        }
+      } else if (Facts.referenceStandsAlone(branch) || !shapes(branch)) {
+        targets.addAll(inner);
+      } else {
+        return null;
+      }
+    }
+    if (targets.size() != 1
+        || !(typeOf(targets.get(0)) instanceof Generated base)
+        || base.form() != Form.OBJECT
+        || base.key().part()
+        || contains(base.key().schema(), schema)
+        || contains(schema, base.key().schema())) {
+      return null;
+    }
+    Location parent = base.key().schema();
+    Set<String> parentNames = names(parent);
+    for (Location part : together(schema)) {
+      boolean fromParent = together(parent).contains(part);
+      if (!fromParent
+          && (!Facts.named(store, part, "patternProperties").isEmpty()
+              || part.map().containsKey("additionalProperties"))) {
+        return null;
+      }
+    }
+    if (!(others(parent) instanceof JavaType.Any)) {
+      return null;
+    }
+    for (String name : parentNames) {
+      if (!property(schema, name).equals(property(parent, name))) {
+        return null;
+      }
+    }
+    return dependsOn(parent, schema, new HashSet<>()) ? null : base;
+  }
+
+  /** Java doesn't let a class extend one that is nested in it, or in one that extends it. */
+  private boolean dependsOn(Location type, Location on, Set<Location> seen) {
+    if (type.equals(on) || contains(on, type)) {
+      return true;
+    }
+    if (!seen.add(type)) {
+      return false;
+    }
+    List<Location> next = new ArrayList<>(Facts.references(store, type));
+    Facts.list(store, type, "allOf").stream()
+        .filter(branch -> branch.map() != null)
+        .forEach(branch -> next.addAll(Facts.references(store, branch)));
+    String pointer = type.pointer();
+    while (!pointer.isEmpty()) {
+      pointer = pointer.substring(0, pointer.lastIndexOf('/'));
+      if (pointer.isEmpty()) {
+        next.add(type.document().location());
+      }
+    }
+    return next.stream().filter(l -> l.map() != null).anyMatch(l -> dependsOn(l, on, seen));
+  }
+
+  private static boolean contains(Location outer, Location inner) {
+    return outer.document() == inner.document()
+        && (inner.pointer().equals(outer.pointer())
+            || inner.pointer().startsWith(outer.pointer() + "/"));
+  }
+
+  // Arrays
+
+  private static final int REST = -1;
+
+  private Known item(Location schema, int position) {
+    return about(schema, Kind.ARRAY, part -> ownItem(part, position), new HashSet<>());
+  }
+
+  private Known ownItem(Location part, int position) {
+    List<Location> first = positions(part);
+    if (position >= 0 && position < first.size()) {
+      return known(first.get(position));
+    }
+    Location rest = Facts.single(store, part, "items");
+    if (rest == null && part.map().get("items") instanceof List) {
+      rest = Facts.single(store, part, "additionalItems");
+    }
+    return rest == null ? Known.NOTHING : known(rest);
+  }
+
+  private List<Location> positions(Location part) {
+    return Facts.list(
+        store,
+        part,
+        part.dialect().draft().from(Draft.DRAFT_2020_12) ? "prefixItems" : "items");
+  }
+
+  private int tupleSize(Location schema) {
+    int size = 0;
+    for (Location part : together(schema)) {
+      size = Math.max(size, positions(part).size());
+    }
+    return size;
+  }
+
+  private JavaType arrayType(Location schema, boolean part) {
+    Known rest = item(schema, REST);
+    int size = tupleSize(schema);
+    JavaType common = size > 0 ? item(schema, 0).type() : null;
+    boolean same = true;
+    for (int i = 1; i < size; i++) {
+      same &= item(schema, i).type().equals(common);
+    }
+    if (size == 0) {
+      return new ListOf(rest.type() instanceof JavaType.Never ? JavaType.ANY : rest.type());
+    }
+    if (same && (rest.type().equals(common) || rest.type() instanceof JavaType.Never)) {
+      return new ListOf(common instanceof JavaType.Never ? JavaType.ANY : common);
+    }
+    return new Generated(new Key(schema, Form.TUPLE, part), Form.TUPLE);
+  }
+
+  TuplePlan tuplePlan(Key key) {
+    List<Member> members = new ArrayList<>();
+    for (int i = 0; i < tupleSize(key.schema()); i++) {
+      Known known = item(key.schema(), i);
+      Location declared = null;
+      for (Location part : together(key.schema())) {
+        List<Location> positions = positions(part);
+        if (declared == null && i < positions.size()) {
+          declared = positions.get(i);
+        }
+      }
+      members.add(
+          new Member(
+              Integer.toString(i),
+              known.type() instanceof JavaType.Never ? JavaType.ANY : known.type(),
+              known.nullable(),
+              false,
+              declared,
+              from(key.schema(), declared)));
+    }
+    return new TuplePlan(members, item(key.schema(), REST).type());
+  }
+
+  // Combining types
+
+  /** A type for values that have both types. */
+  private JavaType meet(JavaType a, JavaType b) {
+    if (a.equals(b) || b instanceof JavaType.Any || a instanceof JavaType.Never) {
+      return a;
+    }
+    if (a instanceof JavaType.Any || b instanceof JavaType.Never) {
+      return b;
+    }
+    if (a instanceof Scalar x && b instanceof Scalar y) {
+      return x.isNumber() && y.isNumber() ? (x.compareTo(y) < 0 ? x : y) : JavaType.NEVER;
+    }
+    if (a instanceof ListOf x && b instanceof ListOf y) {
+      return new ListOf(orAny(meet(x.item(), y.item())));
+    }
+    if (a instanceof MapOf x && b instanceof MapOf y) {
+      return new MapOf(orAny(meet(x.value(), y.value())));
+    }
+    // Any of the types covers the values they share, so the most telling one wins.
+    return rank(a) >= rank(b) ? a : b;
+  }
+
+  /** An empty list has no items, whatever their type. */
+  private static JavaType orAny(JavaType type) {
+    return type instanceof JavaType.Never ? JavaType.ANY : type;
+  }
+
+  private static int rank(JavaType type) {
+    if (type instanceof Generated generated) {
+      return switch (generated.form()) {
+        case ENUM -> 5;
+        case OBJECT, TUPLE -> 4;
+        case WRAPPER -> 1;
+        case UNION -> 0;
+      };
+    }
+    return type instanceof Scalar ? 3 : 2;
+  }
+
+  /** A type for values that have either type. */
+  private JavaType join(JavaType a, JavaType b) {
+    if (a.equals(b) || b instanceof JavaType.Never) {
+      return a;
+    }
+    if (a instanceof JavaType.Never) {
+      return b;
+    }
+    if (a instanceof Scalar x && b instanceof Scalar y && x.isNumber() && y.isNumber()) {
+      return x.compareTo(y) > 0 ? x : y;
+    }
+    if (a instanceof ListOf x && b instanceof ListOf y) {
+      return new ListOf(join(x.item(), y.item()));
+    }
+    if (a instanceof MapOf x && b instanceof MapOf y) {
+      return new MapOf(join(x.value(), y.value()));
+    }
+    BiFunction<JavaType, JavaType, Boolean> isText =
+        (type, other) ->
+            type == Scalar.STRING
+                && other instanceof Generated generated
+                && generated.form() == Form.ENUM
+                && enumValues(generated.key().schema()).stream()
+                    .allMatch(value -> value == null || value instanceof String);
+    return isText.apply(a, b) || isText.apply(b, a) ? Scalar.STRING : JavaType.ANY;
+  }
+}

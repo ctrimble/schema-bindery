@@ -202,7 +202,7 @@ public final class Binder {
         return decimal.toBigIntegerExact();
       }
     } catch (ArithmeticException e) {
-      throw new JsonException(place(at) + " doesn't fit a Java " + type.getSimpleName(), e);
+      throw new MisfitException(place(at) + " doesn't fit a Java " + type.getSimpleName());
     }
     throw mismatch(json, type, at);
   }
@@ -229,7 +229,7 @@ public final class Binder {
     if (json == null) {
       return null;
     }
-    throw new JsonException(place(at) + " fits none of the types of " + type.getName());
+    throw new MisfitException(place(at) + " fits none of the types of " + type.getName());
   }
 
   private static boolean isOneOf(Object json, String[] types) {
@@ -285,7 +285,7 @@ public final class Binder {
             }
           }
           if (target == null) {
-            throw new JsonException(
+            throw new MisfitException(
                 type.getName() + " has no place for " + place(step(at, name)));
           }
           Type valueType = ((ParameterizedType) target.type()).getActualTypeArguments()[1];
@@ -313,7 +313,7 @@ public final class Binder {
       List<Object> rest = list.size() > count ? new ArrayList<>(list.subList(count, list.size())) : new ArrayList<>();
       values[shape.remaining.index()] = bind(rest, shape.remaining.type(), at);
     } else if (list.size() > count) {
-      throw new JsonException(place(at) + " has more items than " + shape.type.getName());
+      throw new MisfitException(place(at) + " has more items than " + shape.type.getName());
     }
   }
 
@@ -425,7 +425,7 @@ public final class Binder {
     Object read(Object value, String at) {
       Object constant = constants.get(Json.normalize(value));
       if (constant == null && value != null) {
-        throw new JsonException(place(at) + " isn't one of the values of " + type.getName());
+        throw new MisfitException(place(at) + " isn't one of the values of " + type.getName());
       }
       return constant;
     }
@@ -436,7 +436,7 @@ public final class Binder {
   }
 
   private static JsonException mismatch(Object json, Class<?> type, String at) {
-    return new JsonException(
+    return new MisfitException(
         place(at) + " is " + Json.typeName(json) + ", which doesn't fit " + type.getSimpleName());
   }
 
