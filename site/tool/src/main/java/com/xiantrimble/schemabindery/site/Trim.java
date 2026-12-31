@@ -186,16 +186,18 @@ final class Trim {
     if (isEnum) {
       return "json() gives the JSON value, of(...) finds the constant";
     }
-    if (builder) {
+    boolean setters = names.stream().anyMatch(n -> n.matches("set[A-Z].*"));
+    if (builder && !setters) {
       return "builder() and toBuilder()";
     }
     List<String> extra =
         names.stream().filter(n -> n.matches("(unset|has|as)[A-Z].*") && !n.equals("hashCode")).toList();
-    if (names.stream().anyMatch(n -> n.matches("set[A-Z].*"))) {
+    if (setters) {
       return "getters and setters"
           + (extra.isEmpty()
               ? ""
-              : ", " + extra.stream().map(n -> n + "()").collect(Collectors.joining(", ")));
+              : ", " + extra.stream().map(n -> n + "()").collect(Collectors.joining(", ")))
+          + (builder ? ", builder() and toBuilder()" : "");
     }
     return null;
   }

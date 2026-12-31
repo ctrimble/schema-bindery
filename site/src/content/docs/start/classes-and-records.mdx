@@ -5,13 +5,14 @@ tableOfContents: false
 ---
 
 import Example from '../../../components/Example.astro';
+import Fails from '../../../components/Fails.astro';
 import Use from '../../../components/Use.astro';
 
 ## Pick a style
 
 Mutable classes with getters and setters are the default. [The
 setting](../../reference/maven-plugin/#settings) `style` with the value `records` gives records, each with
-a builder. Every example on this site shows both, and remembers the one you pick.
+[a builder](#builders). Every example on this site shows both, and remembers the one you pick.
 
 <Example name="nullable" />
 
@@ -19,14 +20,42 @@ a builder. Every example on this site shows both, and remembers the one you pick
 
 A getter returns `null` both for a property that isn't there and for one that is `null`. Where the
 schema allows a `null` on an optional property, the classes also tell the two apart. A mutable class
-has `hasNickname()` and `unsetNickname()`. A record has a set of names, `explicitNulls`, and its
+has `hasNickname()` and `unsetNickname()`. A record has a set of names, `explicitNulls`. A
 builder writes a `null` when you pass one.
 
 <Use name="nullable" />
 
+## Builders
+
+Records come with a builder, mutable classes without one. The setting `builders` changes that for both:
+
+- **`plain`:** `builder()` takes the properties in any order. `toBuilder()` starts a copy with other
+  values.
+- **`staged`:** the same, but `builder()` asks for the required properties first, one after the other, in
+  the order of the schema.
+- **`none`:** no builders.
+
+These are staged. Each interface in `Stages` has one method, which leads to the next:
+
+<Example name="builders" noValues />
+
+The code is the same for both styles:
+
+<Use name="builders" />
+
+Without the address, it doesn't compile:
+
+<Fails name="builders" />
+
+So a property that becomes required later shows up in every place that has to set it. If the required
+properties change places in the schema, the calls have to as well.
+
+No builder checks a rule. [Checking and writing](../../start/reading-and-checking/) do that.
+
 ## Other differences
 
-- A new mutable object, or a new builder, starts with the values that a required `const` fixes.
+- A new mutable object, or a new builder, starts with the values that a required `const` fixes. A
+  staged builder doesn't ask for those.
 - A record copies its lists and maps, and they can't be changed.
 - An object with more than 240 properties stays a mutable class, because Java limits the size of a
   record.

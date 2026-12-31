@@ -59,7 +59,7 @@ Some types share their place with another one, and `@JsonSchema` says so:
 - **A class for one kind of value**, such as the objects of a schema that also allows strings, has the
   place of that schema and `part = true`.
 
-Only the `Builder` of a record and the `Schemas` class, which lists the documents, have none.
+Only the builders and the `Schemas` class, which lists the documents, have none.
 
 A member with rules that come from another place names it too: `from = "dated.json#/properties/date"`
 in its `@Property`.

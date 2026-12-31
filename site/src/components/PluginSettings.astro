@@ -3,7 +3,7 @@
 import projects from '../generated/projects.json';
 
 /** The ones that most projects look for. The others follow by name. */
-const first = ['packageName', 'schemas', 'output', 'style', 'draft'];
+const first = ['packageName', 'schemas', 'output', 'style', 'builders', 'draft'];
 const place = (name: string) => (first.includes(name) ? first.indexOf(name) : first.length);
 const settings = [...projects.settings].sort(
   (a, b) => place(a.name) - place(b.name) || a.name.localeCompare(b.name),

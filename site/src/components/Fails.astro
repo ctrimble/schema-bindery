@@ -1,0 +1,21 @@
+---
+/** Code that must not compile, and what the compiler says about it. The build of the site checks that. */
+import { Code } from '@astrojs/starlight/components';
+import { example } from '../data/examples';
+
+interface Props {
+  name: string;
+}
+
+const { name } = Astro.props;
+const { fails } = example(name).styles.mutable;
+if (!fails || example(name).styles.records.fails?.output !== fails.output) {
+  throw new Error(`Example ${name} has no code that fails in the same way in both styles`);
+}
+---
+
+<div class="use">
+  <Code code={fails.code} lang="java" />
+  <p class="prints">The compiler says:</p>
+  <Code code={fails.output} lang="text" />
+</div>
