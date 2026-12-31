@@ -1,5 +1,8 @@
 package com.xiantrimble.schemabindery.site;
 
+import com.google.gson.Gson;
+import com.xiantrimble.schemabindery.annotation.Catalog;
+import com.xiantrimble.schemabindery.gson.SchemaAdapterFactory;
 import com.xiantrimble.schemabindery.runtime.Json;
 import java.io.File;
 import java.io.IOException;
@@ -18,7 +21,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 /**
- * Runs the project that Getting started shows, which Maven has built by now, and lists the settings
+ * Runs the projects that Getting started shows, which Maven has built by now, and lists the settings
  * of the Maven plugin. Writes both as one JSON file.
  */
 public final class Projects {
@@ -34,17 +37,27 @@ public final class Projects {
       throw new IllegalStateException("The project and the example have a different " + schema);
     }
     Map<String, Object> out = new LinkedHashMap<>();
-    out.put("output", run(shop.resolve("target/classes"), "com.example.App"));
+    Path guests = site.resolve("projects/gson/target/classes");
+    // Without Jackson, as in a project that only has Gson.
+    String gson =
+        Examples.classPath(Catalog.class, Json.class, SchemaAdapterFactory.class, Gson.class);
+    out.put(
+        "output",
+        Map.of(
+            "shop", run(shop.resolve("target/classes"), Examples.classPath(), "com.example.App"),
+            "gson", run(guests, gson, "com.example.App"),
+            "withoutFactory", run(guests, gson, "com.example.WithoutFactory")));
     out.put("settings", settings(Path.of(args[1]).normalize()));
     Files.writeString(Path.of(args[2]).normalize(), Json.writePretty(out));
   }
 
-  private static String run(Path classes, String program) throws IOException, InterruptedException {
+  private static String run(Path classes, String classPath, String program)
+      throws IOException, InterruptedException {
     Process process =
         new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp",
-                classes + File.pathSeparator + Examples.classPath(),
+                classes + File.pathSeparator + classPath,
                 program)
             .redirectError(ProcessBuilder.Redirect.INHERIT)
             .start();

@@ -420,16 +420,21 @@ public final class Examples {
 
   /** What a project needs to compile and run generated classes. */
   static String classPath() {
-    return Stream.of(
-            Generator.class,
-            Catalog.class,
-            Json.class,
-            com.xiantrimble.schemabindery.jackson3.SchemaModule.class,
-            tools.jackson.databind.json.JsonMapper.class,
-            tools.jackson.core.JsonParser.class,
-            com.xiantrimble.schemabindery.validation.MatchesSchema.class,
-            jakarta.validation.Validation.class,
-            com.fasterxml.jackson.annotation.JsonProperty.class)
+    return classPath(
+        Generator.class,
+        Catalog.class,
+        Json.class,
+        com.xiantrimble.schemabindery.jackson3.SchemaModule.class,
+        tools.jackson.databind.json.JsonMapper.class,
+        tools.jackson.core.JsonParser.class,
+        com.xiantrimble.schemabindery.validation.MatchesSchema.class,
+        jakarta.validation.Validation.class,
+        com.fasterxml.jackson.annotation.JsonProperty.class);
+  }
+
+  /** The places that some classes come from. */
+  static String classPath(Class<?>... types) {
+    return Stream.of(types)
         .map(Examples::home)
         .distinct()
         .collect(Collectors.joining(java.io.File.pathSeparator));

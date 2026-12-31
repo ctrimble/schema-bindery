@@ -1,7 +1,11 @@
 ---
-/** What the program in `projects/shop` printed when the site was built. */
+/** What a program of the projects in `projects/` printed when the site was built. */
 import { Code } from '@astrojs/starlight/components';
 import projects from '../generated/projects.json';
+
+interface Props {
+  of: keyof typeof projects.output;
+}
 ---
 
-<Code code={projects.output} lang="text" />
+<Code code={projects.output[Astro.props.of]} lang="text" />

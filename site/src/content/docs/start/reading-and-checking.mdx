@@ -38,7 +38,8 @@ An object that breaks a rule isn't written, until it is repaired:
 
 ## Change what is refused
 
-A `Binder` holds the settings. Give one to the module:
+A `Binder` holds the settings. Give one to the module for Jackson, or to the
+factory for Gson:
 
 | Setting | What it does |
 |---|---|
@@ -51,8 +52,13 @@ problems:
 
 <Use name="refusing-on-reading" />
 
+Gson throws a `JsonParseException` or, on writing, a `JsonIOException`, with the same cause.
+
 ## Without the module
 
 The classes carry Jackson's own annotations too, so simple ones work with a plain mapper. Then no
 rules are checked, what doesn't fit isn't kept, and an explicit `null` is left out. A class that needs
 the module, such as one for a tuple, fails with a message that says so.
+
+Gson always needs [its factory](../../start/getting-started/#with-gson). Without it there is no error, but
+values are lost.

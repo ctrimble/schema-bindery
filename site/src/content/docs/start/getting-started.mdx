@@ -4,7 +4,7 @@ description: Add the Maven plugin to a project, turn a schema into Java classes,
 tableOfContents: false
 ---
 
-import { Steps } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 import Example from '../../../components/Example.astro';
 import ProjectFile from '../../../components/ProjectFile.astro';
 import ProjectOutput from '../../../components/ProjectOutput.astro';
@@ -29,6 +29,7 @@ A Maven plugin makes the classes on every build. You need Java 17 or later and M
    <ProjectFile path="shop/pom.xml" mark={['<dependency>', '<plugin>']} />
 
    For Jackson 2 the artifact is `schema-bindery-jackson2`. The generated classes are the same for both.
+   [Gson](#with-gson) needs one more line.
 
 3. Put your schemas in `src/main/json-schema`. The plugin reads every `.json` file under it. A
    reference from one file to another is a relative path, such as `common/customer.json`.
@@ -61,11 +62,40 @@ Register the module once, when you make the mapper. Then read and write as usual
 
 This prints:
 
-<ProjectOutput />
+<ProjectOutput of="shop" />
 
 With Jackson 2 the mapper is `new ObjectMapper().registerModule(new SchemaModule())`.
 
 Your application only gets the runtime and the module for Jackson. The generator stays in the build.
+
+## With Gson
+
+Take the artifact `schema-bindery-gson` instead:
+
+<ProjectFile path="gson/pom.xml" part="<dependency>" />
+
+Then turn off Jackson's annotations in the plugin's configuration. Without Jackson in the project, the
+classes wouldn't compile with them.
+
+<ProjectFile path="gson/pom.xml" part="<configuration>" />
+
+Register the factory when you make the `Gson`. The class `Guest` is from a schema with the properties
+`first-name` and `seats`:
+
+<ProjectFile path="gson/src/main/java/com/example/App.java" />
+
+This prints:
+
+<ProjectOutput of="gson" />
+
+<Aside type="caution" title="Don't forget the factory">
+
+Without it there is no error. Gson then goes by the private fields of a class, so it loses values and
+writes names that aren't in the schema. The same program with `new Gson()` prints:
+
+<ProjectOutput of="withoutFactory" />
+
+</Aside>
 
 ## Without the plugin
 

@@ -21,6 +21,7 @@
     <module>../generator</module>
     <module>../maven-plugin</module>
     <module>projects/shop</module>
+    <module>projects/gson</module>
     <module>projects/several</module>
     <module>tool</module>
   </modules>
