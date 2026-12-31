@@ -10,6 +10,19 @@ npm run dev       # while writing
 
 Needs Node 22, Java 17 and Maven.
 
+## Going online
+
+`.github/workflows/site.yml` builds the site for every change on `develop` and puts it on GitHub Pages. It
+waits until the repository is public and Settings > Pages > Source is "GitHub Actions".
+
+The site is made for one address, `https://xiantrimble.com/schema-bindery/`. The workflow passes the one that
+the repository's settings give, as `SITE_ORIGIN` and `SITE_BASE` ([address.mjs](address.mjs)). So links
+between pages are relative in `.mdx` files, and use `to()` in components. The build stops at one that leads
+out of the site's folder.
+
+`/third-party/` has the licenses of what the pages are made with. Add to `src/data/notices.ts` when the site
+gets another font, script or package that ends up in the pages.
+
 ## The projects
 
 `projects/` has small Maven projects that the pages show with `<ProjectFile path="shop/pom.xml" />`.

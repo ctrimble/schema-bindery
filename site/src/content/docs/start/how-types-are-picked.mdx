@@ -16,7 +16,7 @@ array and object.
 property and every position in an array.
 
 So a type only promises what the schema guarantees. A rule that Java can't express, such as
-`pattern`, is left to [a check](/start/reading-and-checking/). Every rule ends up in one of three places:
+`pattern`, is left to [a check](../../start/reading-and-checking/). Every rule ends up in one of three places:
 
 - **In the type:** `"type": "integer"` with a small `maximum` is an `Integer`.
 - **In a check:** `"minLength": 1` stays a `String`, and the check reports an empty one.
@@ -31,11 +31,11 @@ that people expect:
 - A schema with `properties` but no `"type": "object"` is taken to be about objects.
 - An `integer` with no bounds is a `Long`.
 - A property that only a `then`, an `else` or a dependency names has [the type it gets
-  there](/mappings/conditions/).
+  there](../../mappings/conditions/).
 
 <Example name="usual-types" />
 
-[The setting](/reference/maven-plugin/#settings) `strictTypes` turns them off. The same schema also accepts `"hello"`, since `properties` says
+[The setting](../../reference/maven-plugin/#settings) `strictTypes` turns them off. The same schema also accepts `"hello"`, since `properties` says
 nothing about strings, so its strict type can only hold an `Object`:
 
 <Example name="strict-types" noValues />

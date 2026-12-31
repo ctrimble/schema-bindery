@@ -1,7 +1,10 @@
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
+import { base, origin } from './address.mjs';
 
 export default defineConfig({
+  site: origin,
+  base,
   trailingSlash: 'always',
   integrations: [
     starlight({

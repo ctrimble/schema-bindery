@@ -8,7 +8,7 @@ import Example from '../../../components/Example.astro';
 
 ## Length and pattern
 
-`minLength`, `maxLength` and `pattern` are [checked](/start/reading-and-checking/).
+`minLength`, `maxLength` and `pattern` are [checked](../../start/reading-and-checking/).
 
 <Example name="strings" />
 
@@ -16,7 +16,7 @@ import Example from '../../../components/Example.astro';
   though it takes two Java `char`s.
 - `pattern` finds a match anywhere in the string, so write `^` and `$` if you mean the whole string.
   It is written in JavaScript's syntax, as JSON Schema asks, and translated to Java's.
-  [Limits](/reference/limits/#patterns) names the few constructs that differ.
+  [Limits](../../reference/limits/#patterns) names the few constructs that differ.
 
 ## Format and content
 
@@ -27,4 +27,4 @@ above follows the schema, though `last year` is no date.
 The type stays `String`, so the text is written exactly as it was read. A `date` doesn't become a
 `LocalDate`, and `base64` isn't decoded.
 
-A list of allowed strings is [an enum](/mappings/enums-and-constants/).
+A list of allowed strings is [an enum](../../mappings/enums-and-constants/).

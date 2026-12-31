@@ -1,9 +1,14 @@
-/** Checks the built site: every link within it has to lead to a page, and every #name to a place. */
+/**
+ * Checks the built site. Everything that a page links to or loads from the site itself has to be in
+ * the site's folder and has to be there, and every #name has to lead to a place.
+ */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { base, origin } from '../address.mjs';
 
 const dist = new URL('../dist/', import.meta.url).pathname;
-const pages = readdirSync(dist, { recursive: true }).filter((file) => file.endsWith('.html'));
+const files = readdirSync(dist, { recursive: true });
+const pages = files.filter((file) => file.endsWith('.html'));
 const ids = new Map();
 const text = new Map();
 
@@ -13,24 +18,36 @@ for (const page of pages) {
   ids.set(page, new Set([...html.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1])));
 }
 
-const problems = [];
-for (const page of pages) {
-  const base = new URL(page.replace(/index\.html$/, ''), 'http://site/');
-  for (const [, link] of text.get(page).matchAll(/<a\s[^>]*?href="([^"]*)"/g)) {
-    const url = new URL(link.replaceAll('&amp;', '&'), base);
-    if (url.host !== 'site') continue;
-    const path = decodeURIComponent(url.pathname).slice(1);
-    const target = path === '' || path.endsWith('/') ? `${path}index.html` : path;
-    if (!existsSync(join(dist, target))) {
-      problems.push(`${page} links to ${link}, which isn't there`);
-    } else if (url.hash && !ids.get(target)?.has(decodeURIComponent(url.hash.slice(1)))) {
-      problems.push(`${page} links to ${link}, but that page has no such place`);
-    }
+const problems = new Set();
+function check(from, link) {
+  const url = new URL(link.replaceAll('&amp;', '&'), origin + base + from.replace(/index\.html$/, ''));
+  if (url.origin !== new URL(origin).origin) return;
+  if (!url.pathname.startsWith(base)) {
+    problems.add(`${from} leads to ${link}, which is outside ${base}`);
+    return;
+  }
+  const path = decodeURIComponent(url.pathname.slice(base.length));
+  const target = path === '' || path.endsWith('/') ? `${path}index.html` : path;
+  if (!existsSync(join(dist, target))) {
+    problems.add(`${from} leads to ${link}, which isn't there`);
+  } else if (url.hash && !ids.get(target)?.has(decodeURIComponent(url.hash.slice(1)))) {
+    problems.add(`${from} links to ${link}, but that page has no such place`);
   }
 }
 
-if (problems.length > 0) {
-  console.error([...new Set(problems)].join('\n'));
+for (const page of pages) {
+  for (const [tag, link] of text.get(page).matchAll(/<[a-z][^>]*?\s(?:href|src)="([^"]*)"/g)) {
+    // It names an address of its own, though it is shown at every one that isn't there.
+    if (page === '404.html' && tag.includes('rel="canonical"')) continue;
+    check(page, link);
+  }
+}
+for (const file of files.filter((name) => name.endsWith('.css'))) {
+  for (const [, link] of readFileSync(join(dist, file), 'utf8').matchAll(/url\("?((?!data:)[^)"]+)/g)) check(file, link);
+}
+
+if (problems.size > 0) {
+  console.error([...problems].join('\n'));
   process.exit(1);
 }
-console.log(`Checked the links of ${pages.length} pages`);
+console.log(`Checked the links of ${pages.length} pages under ${origin}${base}`);
