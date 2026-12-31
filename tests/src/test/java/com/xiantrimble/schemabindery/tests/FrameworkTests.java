@@ -7,9 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.reflect.TypeToken;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
 import com.xiantrimble.schemabindery.generator.Style;
+import com.xiantrimble.schemabindery.gson.SchemaAdapterFactory;
 import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.Violation;
@@ -20,9 +25,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The same generated classes with Jackson 2, with Jackson 3, and with plain Jackson. */
+/** The same generated classes with Jackson 2, Jackson 3 and Gson, and with plain Jackson. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-abstract class JacksonTests {
+abstract class FrameworkTests {
   static final String ORDER =
       """
       {"id":"ABC-1","status":"inProgress",
@@ -33,80 +38,17 @@ abstract class JacksonTests {
 
   private final Compiled classes;
 
-  JacksonTests(Style style) {
+  FrameworkTests(Style style) {
     Generator generator = new Generator(Options.of("shop").withStyle(style));
     Samples.shop().forEach(generator::add);
     classes = Compiled.compile(generator.generate());
   }
 
-  /** One way to read and write. */
-  interface Mapper {
-    Object read(String json, Class<?> type) throws Exception;
-
-    String write(Object value) throws Exception;
-  }
-
-  private static final ObjectMapper TWO =
-      new ObjectMapper().registerModule(new com.xiantrimble.schemabindery.jackson2.SchemaModule());
-  private static final JsonMapper THREE =
-      JsonMapper.builder()
-          .addModule(new com.xiantrimble.schemabindery.jackson3.SchemaModule())
-          .build();
-
-  private static final ObjectMapper LENIENT_TWO =
-      new ObjectMapper()
-          .registerModule(
-              new com.xiantrimble.schemabindery.jackson2.SchemaModule(
-                  Binder.create().checkOnWrite(false)));
-  private static final JsonMapper LENIENT_THREE =
-      JsonMapper.builder()
-          .addModule(
-              new com.xiantrimble.schemabindery.jackson3.SchemaModule(
-                  Binder.create().checkOnWrite(false)))
-          .build();
-  private static final ObjectMapper CHECKING_TWO =
-      new ObjectMapper()
-          .registerModule(
-              new com.xiantrimble.schemabindery.jackson2.SchemaModule(
-                  Binder.create().checkOnRead(true)));
-  private static final JsonMapper CHECKING_THREE =
-      JsonMapper.builder()
-          .addModule(
-              new com.xiantrimble.schemabindery.jackson3.SchemaModule(
-                  Binder.create().checkOnRead(true)))
-          .build();
-
-  private static final Map<String, Mapper> CHECKING =
-      Map.of(
-          "Jackson 2", mapper(CHECKING_TWO::readValue, CHECKING_TWO::writeValueAsString),
-          "Jackson 3", mapper(CHECKING_THREE::readValue, CHECKING_THREE::writeValueAsString));
-
-  private static final Map<String, Mapper> MAPPERS =
-      Map.of(
-          "Jackson 2", mapper(TWO::readValue, TWO::writeValueAsString),
-          "Jackson 3", mapper(THREE::readValue, THREE::writeValueAsString));
-
-  private interface Read {
-    Object read(String json, Class<?> type) throws Exception;
-  }
-
-  private interface Write {
-    String write(Object value) throws Exception;
-  }
-
-  private static Mapper mapper(Read read, Write write) {
-    return new Mapper() {
-      @Override
-      public Object read(String json, Class<?> type) throws Exception {
-        return read.read(json, type);
-      }
-
-      @Override
-      public String write(Object value) throws Exception {
-        return write.write(value);
-      }
-    };
-  }
+  private static final Map<String, Framework> USUAL = Framework.all(Binder.create());
+  private static final Map<String, Framework> LENIENT =
+      Framework.all(Binder.create().checkOnWrite(false));
+  private static final Map<String, Framework> CHECKING =
+      Framework.all(Binder.create().checkOnRead(true));
 
   static Object call(Object target, String method, Object... arguments) throws Exception {
     for (var candidate : target.getClass().getMethods()) {
@@ -133,13 +75,13 @@ abstract class JacksonTests {
     return classes.type(name);
   }
 
-  static Map<String, Mapper> mappers() {
-    return MAPPERS;
+  static Map<String, Framework> mappers() {
+    return USUAL;
   }
 
   @Test
   void anOrderSurvives() throws Exception {
-    for (Mapper mapper : MAPPERS.values()) {
+    for (Framework mapper : USUAL.values()) {
       Object order = mapper.read(ORDER, classes.type("shop.OrderSchema$Order"));
       assertEquals("ABC-1", get(order, "id"));
       assertEquals("IN_PROGRESS", get(order, "status").toString());
@@ -162,10 +104,7 @@ abstract class JacksonTests {
          "lines":[{"sku":"apple","quantity":"three","price":0.10}, "pear"],
          "payment":{"kind":"card","last4":1234},
          "position":[52.5]}""";
-    for (Mapper mapper :
-        List.of(
-            mapper(LENIENT_TWO::readValue, LENIENT_TWO::writeValueAsString),
-            mapper(LENIENT_THREE::readValue, LENIENT_THREE::writeValueAsString))) {
+    for (Framework mapper : LENIENT.values()) {
       Object order = mapper.read(broken, type("shop.OrderSchema$Order"));
       assertNull(get(order, "id"));
       assertNull(get(order, "status"));
@@ -181,7 +120,7 @@ abstract class JacksonTests {
           List.of("/id", "/lines/0/quantity", "/lines/1", "/payment", "/status"),
           places);
     }
-    for (Mapper mapper : MAPPERS.values()) {
+    for (Framework mapper : USUAL.values()) {
       Object order = mapper.read(broken, type("shop.OrderSchema$Order"));
       assertThrows(Exception.class, () -> mapper.write(order));
       assertThrows(Exception.class, () -> mapper.read("[]", type("shop.OrderSchema$Order")));
@@ -190,7 +129,7 @@ abstract class JacksonTests {
 
   @Test
   void brokenRulesAreNamed() {
-    for (Mapper mapper : CHECKING.values()) {
+    for (Framework mapper : CHECKING.values()) {
       Exception missing =
           assertThrows(
               Exception.class,
@@ -218,11 +157,71 @@ abstract class JacksonTests {
   @Test
   void generatedClassesWorkInsideOthers() throws Exception {
     Envelope envelope = new Envelope();
-    envelope.orders = List.of(TWO.readValue(ORDER, classes.type("shop.OrderSchema$Order")));
-    for (Mapper mapper : MAPPERS.values()) {
+    envelope.orders = List.of(USUAL.get("Gson").read(ORDER, type("shop.OrderSchema$Order")));
+    for (Framework mapper : USUAL.values()) {
       Map<?, ?> written = (Map<?, ?>) Json.parse(mapper.write(envelope));
       assertTrue(Json.equal(List.of(Json.parse(ORDER)), written.get("orders")));
     }
+  }
+
+  @Test
+  void aKeyThatIsThereTwiceIsRefused() {
+    for (Map.Entry<String, Framework> mapper : USUAL.entrySet()) {
+      Exception twice =
+          assertThrows(
+              Exception.class,
+              () -> mapper.getValue().read("{\"id\":\"A\",\"id\":\"B\"}", type("shop.OrderSchema$Order")),
+              mapper.getKey());
+      assertTrue(twice.getMessage().contains("\"id\" is there twice"), twice.getMessage());
+    }
+  }
+
+  @Test
+  void numbersKeepTheirDigits() throws Exception {
+    String json =
+        "{\"id\":\"ABC-1\",\"lines\":[{\"sku\":\"a\",\"quantity\":1}],"
+            + "\"big\":[12345678901234567890123, 0.1234567890123456789, 1.50, 1e2, -0.0]}";
+    for (Framework mapper : USUAL.values()) {
+      Object order = mapper.read(json, type("shop.OrderSchema$Order"));
+      assertEquals(
+          List.of(
+              new BigDecimal("12345678901234567890123"),
+              new BigDecimal("0.1234567890123456789"),
+              new BigDecimal("1.50"),
+              new BigDecimal("1e2"),
+              new BigDecimal("0.0")),
+          ((Map<?, ?>) get(order, "otherProperties")).get("big"));
+      assertTrue(Json.equal(Json.parse(json), Json.parse(mapper.write(order))));
+    }
+  }
+
+  /** An application's own class, for Gson. */
+  static class Basket {
+    Object first;
+    List<Object> orders;
+    String missing;
+  }
+
+  @Test
+  void gsonKeepsItsOwnWaysAroundGeneratedClasses() throws Exception {
+    Class<?> type = type("shop.OrderSchema$Order");
+    Gson gson =
+        new GsonBuilder().registerTypeAdapterFactory(new SchemaAdapterFactory()).create();
+    Basket basket = new Basket();
+    basket.first = gson.fromJson(ORDER, type);
+    basket.orders = List.of(basket.first);
+    Object order = Json.parse(ORDER);
+    // The order's own null is written, and the basket's is left out as usual.
+    assertTrue(
+        Json.equal(
+            Map.of("first", order, "orders", List.of(order)), Json.parse(gson.toJson(basket))));
+    JsonElement tree = gson.toJsonTree(basket.first);
+    assertTrue(tree.getAsJsonObject().get("note").isJsonNull());
+    assertEquals(basket.first, gson.fromJson(tree, type));
+    assertNull(gson.fromJson("null", type));
+    assertEquals(
+        List.of(basket.first),
+        gson.fromJson("[" + ORDER + "]", TypeToken.getParameterized(List.class, type).getType()));
   }
 
   @Test
@@ -237,7 +236,7 @@ abstract class JacksonTests {
 
   @Test
   void withoutTheModuleHardClassesFailLoudly() throws Exception {
-    Object order = TWO.readValue(ORDER, classes.type("shop.OrderSchema$Order"));
+    Object order = USUAL.get("Gson").read(ORDER, type("shop.OrderSchema$Order"));
     assertThrows(Exception.class, () -> new ObjectMapper().writeValueAsString(order));
     assertThrows(
         Exception.class, () -> JsonMapper.builder().build().writeValueAsString(order));

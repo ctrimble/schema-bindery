@@ -353,8 +353,8 @@ class CompoundRulesTest {
     // Nothing describes "with" here, so the schema takes any value. The member can't hold it, so
     // the object keeps it apart.
     Object net = Binder.create().read(Json.parse("{\"type\":\"net\",\"with\":5}"), thing);
-    assertNull(JacksonTests.get(net, "with"));
-    assertEquals(Map.of("/with", new BigDecimal(5)), JacksonTests.get(net, "unfitValues"));
+    assertNull(FrameworkTests.get(net, "with"));
+    assertEquals(Map.of("/with", new BigDecimal(5)), FrameworkTests.get(net, "unfitValues"));
     assertEquals(List.of(), Binder.create().validate(net));
     survives(thing, "{\"type\":\"net\",\"with\":5}");
   }

@@ -99,6 +99,42 @@ class PluginIT {
   }
 
   @Test
+  void aProjectWithGsonNeedsNoJackson() throws Exception {
+    shop("<jackson>false</jackson>");
+    String pom = project.read("pom.xml");
+    project
+        .write(
+            "pom.xml",
+            pom.replace("schema-bindery-jackson3", "schema-bindery-gson")
+                .replaceFirst(
+                    "(?s)<dependency>\\s*<groupId>tools.jackson.core.*?</dependency>", ""))
+        .write(
+            "src/main/java/com/example/App.java",
+            """
+            package com.example;
+
+            import com.example.shop.OrderSchema.Order;
+            import com.google.gson.Gson;
+            import com.google.gson.GsonBuilder;
+            import com.xiantrimble.schemabindery.gson.SchemaAdapterFactory;
+
+            public class App {
+              public static void main(String[] args) {
+                Gson gson =
+                    new GsonBuilder()
+                        .registerTypeAdapterFactory(new SchemaAdapterFactory())
+                        .create();
+                Order order = gson.fromJson("{\\"id\\":\\"a-1\\",\\"more\\":1.50}", Order.class);
+                System.out.println("Again: " + gson.toJson(order));
+              }
+            }
+            """);
+    assertFalse(project.read("pom.xml").contains("tools.jackson"));
+    String said = project.build("compile", "exec:java", "-Dexec.mainClass=com.example.App");
+    assertTrue(said.contains("Again: {\"id\":\"a-1\",\"more\":1.50}"), said);
+  }
+
+  @Test
   void runsAgainOnlyForChanges() throws Exception {
     String order = OUT + "/com/example/shop/OrderSchema.java";
     String customer = OUT + "/com/example/shop/parts/CustomerSchema.java";

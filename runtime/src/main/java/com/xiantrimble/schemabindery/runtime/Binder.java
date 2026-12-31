@@ -84,6 +84,24 @@ public final class Binder {
   }
 
   /**
+   * Says whether a class is one to read and write with a binder. That is every generated class that
+   * holds a value, and the records inside a union, which have no schema of their own.
+   */
+  public static boolean isBound(Class<?> type) {
+    if (isGenerated(type)) {
+      return true;
+    }
+    for (Class<?> parent : type.getInterfaces()) {
+      if (type.isRecord() && isGenerated(parent)) {
+        return true;
+      }
+    }
+    return type.isAnonymousClass()
+        && type.getSuperclass().isEnum()
+        && isBound(type.getSuperclass());
+  }
+
+  /**
    * Turns JSON into an object of a generated class.
    *
    * @throws MisfitException if the JSON as a whole is of a kind that the class can't hold

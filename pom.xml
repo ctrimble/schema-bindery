@@ -39,6 +39,7 @@
     <module>runtime</module>
     <module>jackson2</module>
     <module>jackson3</module>
+    <module>gson</module>
     <module>validation</module>
     <module>generator</module>
     <module>maven-plugin</module>
@@ -51,6 +52,7 @@
     <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
     <jackson2.version>2.23.1</jackson2.version>
     <jackson3.version>3.3.1</jackson3.version>
+    <gson.version>2.15.0</gson.version>
     <javapoet.version>0.24.0</javapoet.version>
     <validation.version>3.1.1</validation.version>
     <hibernate-validator.version>9.2.0.Final</hibernate-validator.version>
@@ -86,6 +88,11 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>schema-bindery-jackson3</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>schema-bindery-gson</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

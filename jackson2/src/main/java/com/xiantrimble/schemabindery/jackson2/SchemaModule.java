@@ -72,13 +72,13 @@ public final class SchemaModule extends Module {
           @Override
           public JsonDeserializer<?> findBeanDeserializer(
               JavaType type, DeserializationConfig config, BeanDescription description) {
-            return isOurs(type.getRawClass()) ? new Reader(type.getRawClass()) : null;
+            return Binder.isBound(type.getRawClass()) ? new Reader(type.getRawClass()) : null;
           }
 
           @Override
           public JsonDeserializer<?> findEnumDeserializer(
               Class<?> type, DeserializationConfig config, BeanDescription description) {
-            return isOurs(type) ? new Reader(type) : null;
+            return Binder.isBound(type) ? new Reader(type) : null;
           }
         });
     context.addSerializers(
@@ -86,22 +86,9 @@ public final class SchemaModule extends Module {
           @Override
           public JsonSerializer<?> findSerializer(
               SerializationConfig config, JavaType type, BeanDescription description) {
-            return isOurs(type.getRawClass()) ? new Writer() : null;
+            return Binder.isBound(type.getRawClass()) ? new Writer() : null;
           }
         });
-  }
-
-  /** Records inside a union have no schema of their own, but belong to it all the same. */
-  private static boolean isOurs(Class<?> type) {
-    if (Binder.isGenerated(type)) {
-      return true;
-    }
-    for (Class<?> parent : type.getInterfaces()) {
-      if (type.isRecord() && Binder.isGenerated(parent)) {
-        return true;
-      }
-    }
-    return type.isAnonymousClass() && type.getSuperclass().isEnum() && isOurs(type.getSuperclass());
   }
 
   private final class Reader extends StdDeserializer<Object> {
