@@ -323,6 +323,47 @@ abstract class RoundTripSuite {
     assertEquals("", String.join("\n", wrong));
   }
 
+  /** Reads and writes the suite's values as text, through each framework's own mapper. */
+  @Test
+  void everyFrameworkGivesTheSame() {
+    Binder binder = Binder.create().checkOnWrite(false);
+    Map<String, Framework> frameworks = Framework.all(binder);
+    List<String> wrong = new ArrayList<>();
+    int[] count = new int[1];
+    packages.forEach(
+        (c, name) -> {
+          Class<?> type = root(name);
+          for (Suite.Instance i : c.instances()) {
+            Object expected;
+            try {
+              expected = binder.read(i.data(), type);
+            } catch (MisfitException e) {
+              continue;
+            }
+            String json = Json.write(i.data());
+            frameworks.forEach(
+                (framework, mapper) -> {
+                  String label = c + " / " + i.description() + " with " + framework;
+                  try {
+                    Object read = mapper.read(json, type);
+                    if (!Objects.equals(expected, read)) {
+                      wrong.add(label + " read " + read);
+                    }
+                    String written = mapper.write(read);
+                    if (!Json.equal(i.data(), Json.parse(written))) {
+                      wrong.add(label + ": " + json + " became " + written);
+                    }
+                    count[0]++;
+                  } catch (Exception e) {
+                    wrong.add(label + " threw " + e);
+                  }
+                });
+          }
+        });
+    System.out.println(style + ", read and written through frameworks: " + count[0]);
+    assertEquals("", String.join("\n", wrong));
+  }
+
   /**
    * Tries every value in the suite against every schema. Whatever can be read must come out as it
    * went in and get the answer that the JSON gets. What the rules accept can always be read.

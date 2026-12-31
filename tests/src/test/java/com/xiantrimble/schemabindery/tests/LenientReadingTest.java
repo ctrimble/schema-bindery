@@ -1,7 +1,7 @@
 package com.xiantrimble.schemabindery.tests;
 
-import static com.xiantrimble.schemabindery.tests.JacksonTests.call;
-import static com.xiantrimble.schemabindery.tests.JacksonTests.get;
+import static com.xiantrimble.schemabindery.tests.FrameworkTests.call;
+import static com.xiantrimble.schemabindery.tests.FrameworkTests.get;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;

@@ -4,7 +4,7 @@ JSON Schema binding for Java.
 
 Free to use under the [Apache License 2.0](LICENSE). [The classes you generate are yours](#license).
 
-Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson, report what
+Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson or Gson, report what
 breaks the schema's rules, and can give the schemas back.
 
 This is a first version. [docs/DESIGN.md](docs/DESIGN.md) explains the choices and
@@ -20,7 +20,7 @@ with `mvn install`. Then a project names the plugin in its `pom.xml` and gets it
 <dependencies>
   <dependency>
     <groupId>com.xiantrimble.schemabindery</groupId>
-    <artifactId>schema-bindery-jackson3</artifactId>  <!-- or schema-bindery-jackson2 -->
+    <artifactId>schema-bindery-jackson3</artifactId>  <!-- or -jackson2 or -gson -->
     <version>0.1.0-SNAPSHOT</version>
   </dependency>
 </dependencies>
@@ -46,6 +46,9 @@ with `mvn install`. Then a project names the plugin in its `pom.xml` and gets it
 
 It reads every `.json` file under `src/main/json-schema`. The source goes to
 `target/generated-sources/schema-bindery` and is compiled with the project's own.
+
+With Gson, add `<jackson>false</jackson>` to the configuration. Gson has no use for Jackson's
+annotations, and without Jackson in the project the classes don't compile with them.
 
 Each document becomes one file: `order.schema.json` gives `OrderSchema`, with `Order` and a class for
 every definition inside it. Types written in place, such as an enum on one property, are inside the
@@ -133,6 +136,7 @@ mvn -q -pl generator exec:java -Dexec.args="--package com.example.shop --output 
 ```java
 JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule()).build();   // Jackson 3
 ObjectMapper mapper = new ObjectMapper().registerModule(new SchemaModule());      // Jackson 2
+Gson gson = new GsonBuilder().registerTypeAdapterFactory(new SchemaAdapterFactory()).create();
 
 Order order = mapper.readValue(json, Order.class);                                // OrderSchema.Order
 String text = mapper.writeValueAsString(order);
@@ -154,9 +158,13 @@ document of the wrong kind, such as a list for a class with properties, stops th
 that breaks a rule isn't written.
 
 `new SchemaModule(Binder.create().checkOnRead(true))` refuses broken values when reading, and
-`checkOnWrite(false)` writes them.
+`checkOnWrite(false)` writes them. `SchemaAdapterFactory` takes the same.
 
-An application needs the `annotations`, `runtime` and `jackson2` or `jackson3` jars. The last one
+Gson does the same with `gson.fromJson(json, Order.class)` and `gson.toJson(order)`. It always needs the
+`SchemaAdapterFactory`: by itself it writes the fields of a class under their Java names. An order's
+own nulls are written even where Gson leaves out others.
+
+An application needs the `annotations`, `runtime` and `jackson2`, `jackson3` or `gson` jars. The last one
 brings the others along. It never needs the generator.
 
 ### Builders
@@ -227,6 +235,7 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 | `annotations` | One annotation per keyword, and those that line members up with JSON. |
 | `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
 | `jackson2`, `jackson3` | A `SchemaModule` each. |
+| `gson` | A `SchemaAdapterFactory`. |
 | `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with the `validation` setting. |
 | `generator` | The generator and its command line. |
 | `maven-plugin` | Runs the generator in a Maven build. |

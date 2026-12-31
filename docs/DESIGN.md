@@ -29,7 +29,7 @@ the one you started with.
 |---|---|---|---|
 | Jackson 2 | 2.23.1 | 45,545 | first version |
 | Jackson 3 | 3.3.1 | 4,513 | first version, same generated classes as Jackson 2 |
-| Gson | 2.15.0 | 36,363 | not built yet |
+| Gson | 2.15.0 | 36,363 | same classes, without Jackson's annotations |
 | JSON-B (Yasson, Johnzon) | API 3.0, Yasson 3.0.5 | not in the list I read | not built yet |
 | Fastjson2 | 2.0.67 | 1,447 | later, if wanted |
 | Moshi | 1.15.2 (Dec 2024) | not in the list I read | later, if wanted |
@@ -44,8 +44,9 @@ annotations   the annotations on the generated classes          no dependencies
 runtime       recreate, check and bind                          annotations
 jackson2      Jackson 2 module                                  runtime + Jackson 2
 jackson3      Jackson 3 module                                  runtime + Jackson 3
+gson          Gson adapter factory                              runtime + Gson
 validation    a constraint for Jakarta Validation               runtime + its API
-(gson, jsonb  not built yet: one small adapter each             runtime + framework)
+(jsonb        not built yet: one small adapter                  runtime + JSON-B)
 generator     reads schemas, writes Java source, command line   runtime + JavaPoet
 maven-plugin  runs the generator in a Maven build               generator + Maven's own
 ```
@@ -68,11 +69,15 @@ values (`Map`, `List`, `String`, `BigDecimal`, `Boolean`, `null`). An adapter
 only turns the framework's stream into those values and back. That is what keeps
 four frameworks behaving the same.
 
-The generated classes also carry the framework's own annotations for everything
+The generated classes also carry Jackson's own annotations for everything
 it can express (`@JsonProperty`, `@JsonAnySetter`, `@JsonValue`, ...). So simple
 classes still work without the adapter. Without it no rules are checked, what doesn't fit isn't kept and an
 explicit `null` is left out, and a class that needs it, such as a tuple, fails
 with a message that says so.
+
+Gson has no such annotations. It goes by the fields, so without the adapter it writes them under their
+Java names, with those that only the binder needs, and says nothing. That is why a project with Gson
+always needs `SchemaAdapterFactory`.
 
 ## 4. Where the metadata lives
 

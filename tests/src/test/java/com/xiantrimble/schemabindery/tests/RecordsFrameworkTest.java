@@ -9,8 +9,8 @@ import com.xiantrimble.schemabindery.generator.Style;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-class RecordsJacksonTest extends JacksonTests {
-  RecordsJacksonTest() {
+class RecordsFrameworkTest extends FrameworkTests {
+  RecordsFrameworkTest() {
     super(Style.RECORDS);
   }
 
@@ -25,7 +25,7 @@ class RecordsJacksonTest extends JacksonTests {
 
   @Test
   void aNullIsNotTheSameAsNothing() throws Exception {
-    for (Mapper mapper : mappers().values()) {
+    for (Framework mapper : mappers().values()) {
       Object order = mapper.read(ORDER, type("shop.OrderSchema$Order"));
       assertNull(get(order, "note"));
       assertEquals(Set.of("note"), get(order, "explicitNulls"));

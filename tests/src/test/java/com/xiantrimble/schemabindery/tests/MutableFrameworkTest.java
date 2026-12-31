@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.xiantrimble.schemabindery.generator.Style;
 import org.junit.jupiter.api.Test;
 
-class MutableJacksonTest extends JacksonTests {
-  MutableJacksonTest() {
+class MutableFrameworkTest extends FrameworkTests {
+  MutableFrameworkTest() {
     super(Style.MUTABLE);
   }
 
@@ -20,7 +20,7 @@ class MutableJacksonTest extends JacksonTests {
 
   @Test
   void aNullIsNotTheSameAsNothing() throws Exception {
-    for (Mapper mapper : mappers().values()) {
+    for (Framework mapper : mappers().values()) {
       Object order = mapper.read(ORDER, type("shop.OrderSchema$Order"));
       assertNull(get(order, "note"));
       assertTrue((Boolean) call(order, "hasNote"));
