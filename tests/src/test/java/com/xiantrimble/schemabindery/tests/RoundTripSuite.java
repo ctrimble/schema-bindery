@@ -6,6 +6,7 @@ import com.xiantrimble.schemabindery.annotation.Catalog;
 import com.xiantrimble.schemabindery.annotation.Position;
 import com.xiantrimble.schemabindery.annotation.Property;
 import com.xiantrimble.schemabindery.annotation.SchemaDocument;
+import com.xiantrimble.schemabindery.generator.Builders;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
@@ -24,6 +25,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.regex.Matcher;
@@ -57,7 +59,14 @@ abstract class RoundTripSuite {
     for (Suite.Case c : Suite.cases()) {
       String name = "suite.s" + i++;
       try {
-        Generator generator = new Generator(Options.of(name).withDefaultDraft(c.draft()).withStrictTypes(strict).withStyle(style).withValidation(true));
+        Generator generator =
+            new Generator(
+                Options.of(name)
+                    .withDefaultDraft(c.draft())
+                    .withStrictTypes(strict)
+                    .withStyle(style)
+                    .withBuilders(Builders.PLAIN)
+                    .withValidation(true));
         c.others().forEach(generator::add);
         files.addAll(generator.add("schema.json", c.schema()).generate());
         packages.put(c, name);
@@ -231,6 +240,9 @@ abstract class RoundTripSuite {
               if (!Json.equal(i.data(), written)) {
                 wrong.add(label + ": " + Json.write(i.data()) + " became " + Json.write(written));
               }
+              if (!Objects.equals(read, rebuilt(read))) {
+                wrong.add(label + " isn't the same from its builder");
+              }
             } catch (MisfitException e) {
               count[i.valid() ? 2 : 3]++;
               if (strict && i.valid()) {
@@ -287,6 +299,8 @@ abstract class RoundTripSuite {
                 wrong.add(label + " became " + Json.write(written));
               } else if (binder.validate(read, type).isEmpty() != valid) {
                 wrong.add(label + " got the wrong answer");
+              } else if (!Json.equal(value, binder.write(rebuilt(read)))) {
+                wrong.add(label + " isn't the same from its builder");
               }
               count.merge(valid ? "valid" : "invalid", 1, Integer::sum);
             } catch (MisfitException e) {
@@ -306,6 +320,21 @@ abstract class RoundTripSuite {
         });
     System.out.println("Any value in any class: " + count);
     assertEquals("", String.join("\n", wrong.stream().sorted().limit(20).toList()));
+  }
+
+  /** The same object once more, from its builder if it has one. */
+  private static Object rebuilt(Object value) {
+    if (value == null) {
+      return null;
+    }
+    try {
+      Object builder = value.getClass().getMethod("toBuilder").invoke(value);
+      return builder.getClass().getMethod("build").invoke(builder);
+    } catch (NoSuchMethodException e) {
+      return value;
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError(e);
+    }
   }
 
   private static boolean has(Class<?> type, Class<? extends Annotation> annotation) {

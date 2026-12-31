@@ -62,7 +62,8 @@ The generator's own command line has the same ones.
 | `schemas` | the last argument | The folder with the schemas. |
 | `output` | `--output` | The folder for the source. |
 | `draft` | `--draft` | The version of documents that don't name one with `$schema`: `4`, `6`, `7`, `2019-09` or `2020-12`, which is the default. |
-| `style` | `--style` | `mutable`, the default, or `records`, which come with builders. |
+| `style` | `--style` | `mutable`, the default, for classes with getters and setters, or `records`. |
+| `builders` | `--builders` | `plain` adds [builders](#builders), `none` leaves them out. Left out, records have plain ones and mutable classes none. |
 | `jackson` | `--no-jackson` | `false` leaves Jackson's own annotations out. |
 | `validation` | `--validation` | `true` adds the constraint for [Jakarta Validation](#with-jakarta-validation). |
 | `failOnConflict` | `--fail-on-conflict` | `true` makes conflicts an error. |
@@ -157,6 +158,19 @@ that breaks a rule isn't written.
 
 An application needs the `annotations`, `runtime` and `jackson2` or `jackson3` jars. The last one
 brings the others along. It never needs the generator.
+
+### Builders
+
+With `<builders>plain</builders>`, mutable classes and records alike have a `builder()` and a
+`toBuilder()`:
+
+```java
+Order order = Order.builder().id("ABC-1").lines(List.of(line)).build();
+Order next = order.toBuilder().id("ABC-2").build();
+```
+
+A builder starts with the values that a `const` fixes. It doesn't check any rules: `validate` and
+writing do.
 
 ### With Jakarta Validation
 

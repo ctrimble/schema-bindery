@@ -93,7 +93,6 @@ final class Origins {
   private static boolean isBuilder(Class<?> type) {
     try {
       return type.getEnclosingClass() != null
-          && type.getEnclosingClass().isRecord()
           && type.getMethod("build").getReturnType() == type.getEnclosingClass();
     } catch (NoSuchMethodException e) {
       return false;
