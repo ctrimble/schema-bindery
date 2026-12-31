@@ -23,6 +23,19 @@ import javax.tools.ToolProvider;
 final class Compiled extends ClassLoader {
   private final Map<String, ByteArrayOutputStream> classes = new HashMap<>();
 
+  /** Says that the compiler refused the files. */
+  static final class Refused extends IllegalStateException {
+    /** What the compiler said first. */
+    final String first;
+
+    private Refused(List<Diagnostic<? extends JavaFileObject>> errors) {
+      super(
+          "Doesn't compile:\n"
+              + errors.stream().map(Object::toString).collect(Collectors.joining("\n")));
+      this.first = errors.get(0).getMessage(Locale.ROOT);
+    }
+  }
+
   private Compiled() {
     super(Compiled.class.getClassLoader());
   }
@@ -63,12 +76,10 @@ final class Compiled extends ClassLoader {
               .call();
     }
     if (!ok) {
-      throw new IllegalStateException(
-          "Doesn't compile:\n"
-              + problems.getDiagnostics().stream()
-                  .filter(d -> d.getKind() == Diagnostic.Kind.ERROR)
-                  .map(Object::toString)
-                  .collect(Collectors.joining("\n")));
+      throw new Refused(
+          problems.getDiagnostics().stream()
+              .filter(d -> d.getKind() == Diagnostic.Kind.ERROR)
+              .toList());
     }
     return out;
   }

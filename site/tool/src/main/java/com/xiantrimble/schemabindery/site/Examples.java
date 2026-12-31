@@ -4,6 +4,7 @@ import com.xiantrimble.schemabindery.annotation.Catalog;
 import com.xiantrimble.schemabindery.annotation.Draft;
 import com.xiantrimble.schemabindery.annotation.JsonSchema;
 import com.xiantrimble.schemabindery.annotation.SchemaDocument;
+import com.xiantrimble.schemabindery.generator.Builders;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
@@ -37,7 +38,8 @@ import java.util.stream.Stream;
  *
  * <p>An example is a folder with schema documents and an optional {@code example.txt} of settings,
  * {@code values.txt} of JSON values, and {@code use.java} or {@code use.mutable.java} and {@code
- * use.records.java} with code that uses the classes. This stops with an error, and with it the
+ * use.records.java} with code that uses the classes, and {@code fails.java} with code that the compiler
+ * has to refuse. This stops with an error, and with it the
  * site's build, when a schema gives no classes, the classes or the code don't compile, a schema
  * doesn't come back equal, a type doesn't lead to its schema, or a value doesn't do what the example
  * says.
@@ -141,6 +143,9 @@ public final class Examples {
     if (settings.containsKey("draft")) {
       options = options.withDefaultDraft(Draft.valueOf(settings.get("draft")));
     }
+    if (settings.containsKey("builders")) {
+      options = options.withBuilders(Builders.valueOf(settings.get("builders").toUpperCase()));
+    }
     Generator generator = new Generator(options);
     schemas.forEach(generator::add);
     List<String> conflicts =
@@ -200,6 +205,11 @@ public final class Examples {
       String output = run(Compiled.compile(sources, classPath()).loadClass(PACKAGE + ".Use"));
       out.put("use", steps(imports + "\n\n" + use, output));
     }
+    Path fails = folder.resolve("fails.java");
+    if (Files.exists(fails)) {
+      out.put(
+          "fails", refused(Files.readString(fails).strip(), generated, catalog, documents));
+    }
     Path values = folder.resolve("values.txt");
     List<Object> read = new ArrayList<>();
     if (Files.exists(values)) {
@@ -253,6 +263,20 @@ public final class Examples {
     return out;
   }
 
+  /** Code that must not compile, and what the compiler says about it. */
+  private static Object refused(
+      String code, Map<String, String> generated, Class<?> catalog, List<Class<?>> documents)
+      throws IOException {
+    Map<String, String> sources = new TreeMap<>(generated);
+    sources.put("com/example/Use.java", program(imports(code, catalog, documents), code));
+    try {
+      Compiled.compile(sources, classPath());
+    } catch (Compiled.Refused e) {
+      return Map.of("code", code, "output", e.first.strip());
+    }
+    throw new IllegalStateException("This compiles, but must not: " + code);
+  }
+
   private static String use(Path folder, Style style) throws IOException {
     for (String name : List.of("use." + style.name().toLowerCase() + ".java", "use.java")) {
       Path file = folder.resolve(name);
@@ -268,7 +292,7 @@ public final class Examples {
    * that a reader can.
    */
   private static void trace(Class<?> type, Object document) {
-    if (type.getSimpleName().equals("Builder")) {
+    if (Set.of("Builder", "Stages").contains(type.getSimpleName())) {
       return;
     }
     JsonSchema made = type.getAnnotation(JsonSchema.class);

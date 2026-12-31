@@ -37,7 +37,7 @@ export interface Example {
   schemas: { name: string; text: string }[];
   styles: Record<
     Style,
-    { files: JavaFile[]; warnings: string[]; use?: Step[] }
+    { files: JavaFile[]; warnings: string[]; use?: Step[]; fails?: Step }
   >;
   values: Value[];
 }
