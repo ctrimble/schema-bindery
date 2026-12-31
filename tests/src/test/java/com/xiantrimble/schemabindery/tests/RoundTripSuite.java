@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.xiantrimble.schemabindery.annotation.Catalog;
 import com.xiantrimble.schemabindery.annotation.Position;
 import com.xiantrimble.schemabindery.annotation.Property;
+import com.xiantrimble.schemabindery.annotation.Required;
 import com.xiantrimble.schemabindery.annotation.SchemaDocument;
 import com.xiantrimble.schemabindery.generator.Builders;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
@@ -19,6 +20,8 @@ import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
 import com.xiantrimble.schemabindery.validation.MatchesSchema;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -45,11 +48,14 @@ abstract class RoundTripSuite {
   private final List<String> failed = new ArrayList<>();
   private final boolean strict;
   private final Style style;
+  private final Builders builders;
   private Compiled compiled;
 
   RoundTripSuite(boolean strict, Style style) {
     this.strict = strict;
     this.style = style;
+    // Each kind of builder with each style, once with the strict types and once with the usual ones.
+    this.builders = strict == (style == Style.RECORDS) ? Builders.STAGED : Builders.PLAIN;
   }
 
   @BeforeAll
@@ -65,7 +71,7 @@ abstract class RoundTripSuite {
                     .withDefaultDraft(c.draft())
                     .withStrictTypes(strict)
                     .withStyle(style)
-                    .withBuilders(Builders.PLAIN)
+                    .withBuilders(builders)
                     .withValidation(true));
         c.others().forEach(generator::add);
         files.addAll(generator.add("schema.json", c.schema()).generate());
@@ -121,6 +127,51 @@ abstract class RoundTripSuite {
           Origins.problems(types, documents).forEach(problem -> wrong.add(c + ": " + problem));
         });
     System.out.println(style + ", classes followed back: " + count[0]);
+    assertEquals("", String.join("\n", wrong));
+  }
+
+  /** Staged builders ask for each required property that has a member, unless its value is fixed. */
+  @Test
+  void stagedBuildersAskForWhatIsRequired() throws ReflectiveOperationException {
+    List<String> wrong = new ArrayList<>();
+    int asked = 0;
+    for (var entry : packages.entrySet()) {
+      for (Class<?> type : compiled.all(entry.getValue() + ".")) {
+        Method start;
+        try {
+          start = type.getMethod("builder");
+        } catch (NoSuchMethodException e) {
+          continue;
+        }
+        Class<?> builder = type.getMethod("toBuilder").getReturnType();
+        List<String> stages = new ArrayList<>();
+        Class<?> stage = start.getReturnType();
+        while (stage != builder) {
+          assertEquals(1, stage.getMethods().length);
+          stages.add(stage.getMethods()[0].getName());
+          stage = stage.getMethods()[0].getReturnType();
+        }
+        asked += stages.size();
+        Required required = type.getAnnotation(Required.class);
+        Object empty = start.invoke(null);
+        for (Field field : type.getDeclaredFields()) {
+          Property property = field.getAnnotation(Property.class);
+          if (property == null
+              || required == null
+              || !List.of(required.value()).contains(property.value())) {
+            continue;
+          }
+          Field held = builder.getDeclaredField(field.getName());
+          held.setAccessible(true);
+          boolean open = held.get(empty) == null;
+          if (stages.contains(field.getName()) != (open && builders == Builders.STAGED)) {
+            wrong.add(entry.getKey() + ": " + type.getName() + " and " + field.getName());
+          }
+        }
+      }
+    }
+    System.out.println(style + ", " + builders + " builders ask for " + asked);
+    assertEquals(builders == Builders.STAGED, asked > 0);
     assertEquals("", String.join("\n", wrong));
   }
 

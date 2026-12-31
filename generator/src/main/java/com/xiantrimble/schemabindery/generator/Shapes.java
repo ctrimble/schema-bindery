@@ -945,6 +945,24 @@ final class Shapes {
     return out;
   }
 
+  /** The properties that a schema requires and that no member stands for, sorted. */
+  List<String> requiredElsewhere(Key key) {
+    Set<String> out = new java.util.TreeSet<>(required(key.schema()));
+    members(key).forEach(member -> out.remove(member.name()));
+    return List.copyOf(out);
+  }
+
+  /** How many items a list must have. */
+  private int least(Location schema) {
+    int out = 0;
+    for (Location part : together(schema)) {
+      if (part.map().get("minItems") instanceof BigDecimal least) {
+        out = Math.max(out, least.min(BigDecimal.valueOf(Integer.MAX_VALUE)).intValue());
+      }
+    }
+    return out;
+  }
+
   ObjectPlan objectPlan(Key key) {
     Location schema = key.schema();
     return new ObjectPlan(
@@ -1120,7 +1138,7 @@ final class Shapes {
               Integer.toString(i),
               known.type() instanceof JavaType.Never ? JavaType.ANY : known.type(),
               known.nullable(),
-              false,
+              i < least(key.schema()),
               declared,
               from(key.schema(), declared),
               List.of()));
