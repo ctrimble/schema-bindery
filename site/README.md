@@ -26,8 +26,9 @@ gets another font, script or package that ends up in the pages.
 ## The projects
 
 `projects/` has small Maven projects that the pages show with `<ProjectFile path="shop/pom.xml" />`.
-`npm run build` builds them with the plugin of this checkout, and runs `shop`. The plugin's settings are
-listed from its own descriptor.
+`npm run build` builds them with the plugin of this checkout, and runs the programs in `shop` and `gson`.
+`<ProjectOutput of="shop" />` shows what one printed. The plugin's settings are listed from its own
+descriptor.
 
 ## The examples
 

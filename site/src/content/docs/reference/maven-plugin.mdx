@@ -27,6 +27,16 @@ mvn compile -DschemaBindery.style=records
 The goal for tests reads two of them under other names there: `schemaBindery.testSchemas` and
 `schemaBindery.testOutput`.
 
+## For Gson
+
+In a project with Gson, set `jackson` to `false`, and use the artifact `schema-bindery-gson`:
+
+<ProjectFile path="gson/pom.xml" part="<configuration>" />
+
+Then register `SchemaAdapterFactory` with every `Gson` that reads or writes the classes. Without it Gson
+gives no error, but it loses values and writes the names of private fields. [Getting
+started](../../start/getting-started/#with-gson) shows both.
+
 ## Several packages
 
 Each execution makes one package from one folder, and can have settings of its own. So this project has
