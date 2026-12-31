@@ -63,7 +63,7 @@ The generator's own command line has the same ones.
 | `output` | `--output` | The folder for the source. |
 | `draft` | `--draft` | The version of documents that don't name one with `$schema`: `4`, `6`, `7`, `2019-09` or `2020-12`, which is the default. |
 | `style` | `--style` | `mutable`, the default, for classes with getters and setters, or `records`. |
-| `builders` | `--builders` | `plain` adds [builders](#builders), `none` leaves them out. Left out, records have plain ones and mutable classes none. |
+| `builders` | `--builders` | `plain` or `staged` adds [builders](#builders), `none` leaves them out. Left out, records have plain ones and mutable classes none. |
 | `jackson` | `--no-jackson` | `false` leaves Jackson's own annotations out. |
 | `validation` | `--validation` | `true` adds the constraint for [Jakarta Validation](#with-jakarta-validation). |
 | `failOnConflict` | `--fail-on-conflict` | `true` makes conflicts an error. |
@@ -169,8 +169,19 @@ Order order = Order.builder().id("ABC-1").lines(List.of(line)).build();
 Order next = order.toBuilder().id("ABC-2").build();
 ```
 
-A builder starts with the values that a `const` fixes. It doesn't check any rules: `validate` and
-writing do.
+With `staged`, the same code compiles, but `builder()` asks for the required properties first, in the
+order of the schema. Only then can it take the others and build:
+
+```java
+Order.builder().id("ABC-1").build();   // doesn't compile: NeedsLines has no build()
+```
+
+So a property that becomes required later shows up in every place that has to set it. Moving required
+properties around in the schema changes the order of the calls. `toBuilder()` has everything already, so
+it takes any property in any order.
+
+A builder starts with the values that a `const` fixes and doesn't ask for those. It doesn't check any
+rules: `validate` and writing do.
 
 ### With Jakarta Validation
 

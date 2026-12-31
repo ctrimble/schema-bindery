@@ -257,11 +257,19 @@ and give back the same schemas. What differs:
 ### Builders
 
 `--builders` says which ones the classes get. Left out, records get plain ones, since there is no other
-handy way to make one, and mutable classes none, since they have setters. So the setting changes no
-output that it isn't used for.
+handy way to make one, and mutable classes none, since they have setters. Without the setting the output
+is what it was before there was one.
 
 - **Plain**: `builder()` and `toBuilder()`, the same on classes, records and tuples. The builder is a
   class of its own with one method per property, in any order.
+- **Staged**: the same builder behind one interface per required property, such as
+  `Order.Stages.NeedsId`. Each has one method that leads to the next, and the last leads to the builder
+  itself. `toBuilder()` gives the builder at once. In 965 public schemas about three quarters of the
+  staged builders ask for one or two properties, and the longest asks for 39. The source grows by 2%.
+- **What is asked for**: the required properties that have a member, those from an `allOf` included, in
+  the order of the members, and the items of a tuple up to `minItems`. What only a condition or one option
+  of a union requires is not. A required name that nothing describes can't be asked for, since it has no
+  method. The comment on `builder()` names it then. That happened once in those schemas.
 - **Fixed values**: the builder starts with the values that a `const` fixes on required properties. A
   `default` stays an annotation, because writing it would add to the JSON what nobody put there.
 - **Null**: passing `null` for an optional property that may be null writes a `null`. A required one that

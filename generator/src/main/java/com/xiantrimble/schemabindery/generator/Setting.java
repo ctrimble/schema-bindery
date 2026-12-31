@@ -63,8 +63,9 @@ public enum Setting {
       "builders",
       "--builders",
       "<kind>",
-      "none, or plain, for builders that take the properties in any order (default: plain for"
-          + " records, none for mutable classes)",
+      "none, plain, for builders that take the properties in any order, or staged, for builders that"
+          + " ask for the required ones first (default: plain for records, none for mutable"
+          + " classes)",
       (settings, value) -> settings.with(settings.options().withBuilders(builders(value)))),
   /** Whether conflicts are errors. */
   FAIL_ON_CONFLICT(
@@ -156,8 +157,10 @@ public enum Setting {
     return switch (text) {
       case "none" -> Builders.NONE;
       case "plain" -> Builders.PLAIN;
+      case "staged" -> Builders.STAGED;
       default ->
-          throw new IllegalArgumentException("There are no " + text + " builders. Use none or plain");
+          throw new IllegalArgumentException(
+              "There are no " + text + " builders. Use none, plain or staged");
     };
   }
 

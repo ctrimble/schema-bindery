@@ -90,7 +90,18 @@ final class Origins {
     return null;
   }
 
+  /** A builder, or one of the interfaces that a staged one has. */
   private static boolean isBuilder(Class<?> type) {
+    if (type.isInterface() && type.getEnclosingClass() != null) {
+      for (Class<?> beside : type.getEnclosingClass().getDeclaredClasses()) {
+        for (Class<?> stage : beside.getInterfaces()) {
+          if (stage.getEnclosingClass() == type && isBuilder(beside)) {
+            return true;
+          }
+        }
+      }
+      return isBuilder(type.getEnclosingClass());
+    }
     try {
       return type.getEnclosingClass() != null
           && type.getMethod("build").getReturnType() == type.getEnclosingClass();

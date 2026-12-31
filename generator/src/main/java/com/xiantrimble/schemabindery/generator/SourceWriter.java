@@ -49,6 +49,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import javax.lang.model.element.Modifier;
 
@@ -503,6 +504,9 @@ final class SourceWriter {
     nested.getOrDefault(key, List.of()).forEach(inner -> hidden.add(names.of(inner).simpleName()));
     if (hasBuilder(key)) {
       hidden.add("Builder");
+      if (options.builders() == Builders.STAGED) {
+        hidden.add("Stages");
+      }
     }
     names.enter(key, hidden);
     TypeSpec.Builder out =
@@ -888,7 +892,7 @@ final class SourceWriter {
       annotations.add(AnnotationSpec.builder(ClassName.get(JACKSON, "JsonIgnore")).build());
     }
     return new Component(
-        name, typeName(new MapOf(JavaType.ANY)), annotations, "mapOrEmpty", null, null, null);
+        name, typeName(new MapOf(JavaType.ANY)), annotations, "mapOrEmpty", null, null, null, false);
   }
 
   private List<AnnotationSpec> keywords(Shapes.Member member) {
@@ -1073,7 +1077,11 @@ final class SourceWriter {
   /** The most components a record can have, with some room for the ones added here. */
   private static final int MAX_COMPONENTS = 240;
 
-  /** One component of a record. */
+  /**
+   * One component of a record.
+   *
+   * @param needed whether a staged builder asks for it
+   */
   private record Component(
       String name,
       TypeName type,
@@ -1081,7 +1089,8 @@ final class SourceWriter {
       String copy,
       CodeBlock start,
       String trackedAs,
-      Location schema) {}
+      Location schema,
+      boolean needed) {}
 
   private boolean isRecord(Key key) {
     if (!records) {
@@ -1121,15 +1130,17 @@ final class SourceWriter {
     List<Component> components = new ArrayList<>();
     for (Named named : named(key)) {
       Shapes.Member member = named.member();
+      CodeBlock preset = member.required() ? preset(member) : null;
       components.add(
           new Component(
               named.name(),
               typeName(member.type()),
               propertyAnnotations(member),
               copy(member.type()),
-              member.required() ? preset(member) : null,
+              preset,
               member.nullable() && !member.required() ? member.name() : null,
-              member.schema()));
+              member.schema(),
+              member.required() && preset == null));
     }
     Map<String, String> maps = mapNames(key);
     for (Shapes.Matching matching : plan.matching()) {
@@ -1171,7 +1182,8 @@ final class SourceWriter {
         "mapOrEmpty",
         null,
         null,
-        null);
+        null,
+        false);
   }
 
   private TypeSpec.Builder recordTuple(Key key) {
@@ -1194,7 +1206,8 @@ final class SourceWriter {
               copy(member.type()),
               null,
               member.nullable() ? member.name() : null,
-              member.schema()));
+              member.schema(),
+              member.required()));
     }
     if (!(plan.rest() instanceof JavaType.Never)) {
       components.add(
@@ -1205,7 +1218,8 @@ final class SourceWriter {
               "listOrEmpty",
               null,
               null,
-              null));
+              null,
+              false));
     }
     components.add(unfitComponent("unfitValues"));
     return components;
@@ -1298,7 +1312,8 @@ final class SourceWriter {
               "names",
               null,
               null,
-              null));
+              null,
+              false));
     }
     MethodSpec.Builder header = MethodSpec.constructorBuilder();
     MethodSpec.Builder compact = MethodSpec.compactConstructorBuilder().addModifiers(Modifier.PUBLIC);
@@ -1353,21 +1368,18 @@ final class SourceWriter {
       TypeSpec.Builder out, Key key, List<Component> components, String nulls) {
     ClassName self = names.of(key);
     boolean record = isRecord(key);
-    String builderName = "Builder";
-    Set<String> types = new HashSet<>();
-    self.simpleNames().forEach(name -> types.add(name.toLowerCase(Locale.ROOT)));
-    nested.getOrDefault(key, List.of())
-        .forEach(k -> types.add(names.of(k).simpleName().toLowerCase(Locale.ROOT)));
-    if (types.contains("builder")) {
-      builderName = self.simpleName() + "Builder_";
-    }
-    ClassName builder = self.nestedClass(builderName);
-    out.addMethod(
+    ClassName builder = self.nestedClass(ownName(key, "Builder"));
+    Map<String, ClassName> stages =
+        options.builders() == Builders.STAGED ? stages(key, components) : Map.of();
+    MethodSpec.Builder start =
         MethodSpec.methodBuilder("builder")
             .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
-            .returns(builder)
-            .addStatement("return new $T()", builder)
-            .build());
+            .returns(stages.values().stream().findFirst().orElse(builder))
+            .addStatement("return new $T()", builder);
+    if (options.builders() == Builders.STAGED) {
+      stagedNote(key, components).ifPresent(start::addJavadoc);
+    }
+    out.addMethod(start.build());
     MethodSpec.Builder toBuilder =
         MethodSpec.methodBuilder("toBuilder")
             .addModifiers(Modifier.PUBLIC)
@@ -1376,6 +1388,11 @@ final class SourceWriter {
             .addStatement("$T out = new $T()", builder, builder);
     TypeSpec.Builder type =
         TypeSpec.classBuilder(builder).addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL);
+    if (!stages.isEmpty()) {
+      out.addType(stagesType(key, components, stages, builder));
+      type.addSuperinterfaces(stages.values());
+      type.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
+    }
     MethodSpec.Builder build =
         MethodSpec.methodBuilder("build").addModifiers(Modifier.PUBLIC).returns(self);
     if (!record) {
@@ -1395,14 +1412,15 @@ final class SourceWriter {
       }
       type.addField(field.build());
       toBuilder.addStatement("out.$N = this.$N", name, name);
-      // Java has an equals(Object) of its own.
-      boolean taken = name.equals("equals") && component.type().equals(ClassName.OBJECT);
       MethodSpec.Builder with =
-          MethodSpec.methodBuilder(taken ? name + "_" : name)
+          MethodSpec.methodBuilder(builderMethod(component))
               .addModifiers(Modifier.PUBLIC)
               .returns(builder)
               .addParameter(component.type(), name)
               .addStatement("this.$N = $N", name, name);
+      if (stages.containsKey(name)) {
+        with.addAnnotation(Override.class);
+      }
       if (component.trackedAs() != null) {
         with.addJavadoc("Passing {@code null} writes a {@code null}. Leave out the call to have none.\n");
       }
@@ -1443,6 +1461,84 @@ final class SourceWriter {
     type.addMethod(build.build());
     out.addMethod(toBuilder.addStatement("return out").build());
     out.addType(type.build());
+  }
+
+  /** A name for a type that is added to a class, not one that a type around or inside it has. */
+  private String ownName(Key key, String name) {
+    ClassName self = names.of(key);
+    Set<String> types = new HashSet<>();
+    self.simpleNames().forEach(each -> types.add(each.toLowerCase(Locale.ROOT)));
+    nested.getOrDefault(key, List.of())
+        .forEach(k -> types.add(names.of(k).simpleName().toLowerCase(Locale.ROOT)));
+    return types.contains(name.toLowerCase(Locale.ROOT)) ? self.simpleName() + name + "_" : name;
+  }
+
+  /** The builder's method for a component. Java has an equals(Object) of its own. */
+  private static String builderMethod(Component component) {
+    boolean taken =
+        component.name().equals("equals") && component.type().equals(ClassName.OBJECT);
+    return taken ? component.name() + "_" : component.name();
+  }
+
+  /** The interfaces of a staged builder by the component that each asks for, in order. */
+  private Map<String, ClassName> stages(Key key, List<Component> components) {
+    ClassName around = names.of(key).nestedClass(ownName(key, "Stages"));
+    Map<String, ClassName> out = new LinkedHashMap<>();
+    for (Component component : components) {
+      if (component.needed()) {
+        String name = "Needs" + Names.capital(component.name());
+        boolean taken = around.simpleNames().stream().anyMatch(name::equalsIgnoreCase);
+        out.put(component.name(), around.nestedClass(taken ? name + "_" : name));
+      }
+    }
+    return out;
+  }
+
+  /** What a staged builder can't ask for. */
+  private Optional<CodeBlock> stagedNote(Key key, List<Component> components) {
+    List<String> missing =
+        key.form() == Form.OBJECT ? shapes.requiredElsewhere(key) : List.of();
+    if (missing.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        CodeBlock.of(
+            "The builder doesn't ask for everything: the schema requires <code>$L</code> and says"
+                + " nothing else\nabout it. It goes into one of the maps.\n",
+            html(String.join(", ", missing))));
+  }
+
+  /**
+   * The interfaces of a staged builder. The builder itself is the last stage. It has the methods of
+   * all the others too, for {@code toBuilder()}.
+   */
+  private TypeSpec stagesType(
+      Key key, List<Component> components, Map<String, ClassName> stages, ClassName builder) {
+    ClassName around = stages.values().iterator().next().enclosingClassName();
+    TypeSpec.Builder out =
+        TypeSpec.interfaceBuilder(around)
+            .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+            .addJavadoc("What the builder asks for, one after the other.\n");
+    List<ClassName> order = new ArrayList<>(stages.values());
+    for (Component component : components) {
+      ClassName stage = stages.get(component.name());
+      if (stage == null) {
+        continue;
+      }
+      int next = order.indexOf(stage) + 1;
+      MethodSpec.Builder method =
+          MethodSpec.methodBuilder(builderMethod(component))
+              .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+              .addParameter(component.type(), component.name())
+              .returns(next < order.size() ? order.get(next) : builder);
+      documentation(component.schema()).ifPresent(method::addJavadoc);
+      out.addType(
+          TypeSpec.interfaceBuilder(stage)
+              .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+              .addMethod(method.build())
+              .build());
+    }
+    return out.build();
   }
 
   /** The properties of one type that others build on with {@code allOf}. */
