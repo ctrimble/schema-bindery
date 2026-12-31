@@ -4,6 +4,7 @@ import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import Values from '../../components/Values.astro';
 import { type Example, examples, styles, traces } from '../../data/examples';
+import { to } from '../../data/links';
 
 export function getStaticPaths() {
   return Object.entries(examples).map(([name, shown]) => ({ params: { name }, props: { shown } }));
@@ -31,7 +32,7 @@ const { shown } = Astro.props;
   <h2 id="generated">Generated files</h2>
   <p>
     The marked lines name the schema that a type was made from: <a
-      href="/start/getting-schemas-back/#trace-a-class">how to trace a class</a>.
+      href={to('/start/getting-schemas-back/#trace-a-class')}>how to trace a class</a>.
   </p>
   <Tabs syncKey="style">
     {
@@ -52,5 +53,5 @@ const { shown } = Astro.props;
       </>
     )
   }
-  <p><a href="/examples/">All examples</a></p>
+  <p><a href={to('/examples/')}>All examples</a></p>
 </StarlightPage>

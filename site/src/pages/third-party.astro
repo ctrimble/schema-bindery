@@ -1,0 +1,29 @@
+---
+/** The notices that the licenses of the site's building blocks ask for. */
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { notices } from '../data/notices';
+
+const slug = (name: string) => name.toLowerCase().replaceAll(' ', '-');
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Third-party notices',
+    description: 'What this website is made with, and the licenses of those parts.',
+    tableOfContents: false,
+    prev: false,
+    next: false,
+    pagefind: false,
+  }}
+>
+  <p>These are about the website only. The parts of Schema Bindery that come from others have their notices in its repository.</p>
+  {
+    notices.map(({ name, what, text }) => (
+      <>
+        <h2 id={slug(name)}>{name}</h2>
+        <p>Used for {what}.</p>
+        <pre class="notice" tabindex="0">{text}</pre>
+      </>
+    ))
+  }
+</StarlightPage>

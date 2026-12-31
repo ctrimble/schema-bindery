@@ -25,7 +25,7 @@ Book.class.getDeclaredField("isbn").getAnnotation(Pattern.class).value();
 ```
 
 A schema inside a keyword that has no class of its own, such as an `if`, is JSON text in the keyword's
-annotation. [Every keyword](/reference/keywords/) lists the annotations.
+annotation. [Every keyword](../../reference/keywords/) lists the annotations.
 
 ## Trace a class
 
@@ -52,10 +52,10 @@ A running application can do the same:
 Some types share their place with another one, and `@JsonSchema` says so:
 
 - **An interface for `allOf`**, such as `DatedLike`, has the place of the class it is named after and
-  `shared = true`. [allOf](/mappings/all-of/) has an example.
+  `shared = true`. [allOf](../../mappings/all-of/) has an example.
 - **A record around one value**, such as `Timeout.OfString`, has `part = true`, since the keywords are
   on the interface around it. Its place is the option it stands for, or that of the interface if the
-  schema only lists types. [Several types](/mappings/basic-types/#several-types) has an example.
+  schema only lists types. [Several types](../../mappings/basic-types/#several-types) has an example.
 - **A class for one kind of value**, such as the objects of a schema that also allows strings, has the
   place of that schema and `part = true`.
 

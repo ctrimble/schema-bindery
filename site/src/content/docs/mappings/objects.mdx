@@ -14,12 +14,12 @@ becomes a class inside the class.
 
 <Example name="objects" />
 
-- `required` is [checked](/start/reading-and-checking/). It doesn't change the type, so a getter can
+- `required` is [checked](../../start/reading-and-checking/). It doesn't change the type, so a getter can
   still return `null`.
 - A property that isn't in the schema is allowed unless the schema says otherwise. It lands in
   `otherProperties` and is written again.
 - `"additionalProperties": false` leaves that map out. Another name breaks the rule, and is kept with
-  [what doesn't fit](/start/reading-and-checking/#what-a-member-cant-hold).
+  [what doesn't fit](../../start/reading-and-checking/#what-a-member-cant-hold).
 
 ## Other properties
 
@@ -33,5 +33,5 @@ A schema in `additionalProperties` gives the map its value type. Each pattern in
 
 `propertyNames`, `minProperties` and `maxProperties` are checked and don't change the type.
 
-[Rules that depend on other properties](/mappings/conditions/#dependencies) have a page of their own,
-and so does [closing an object that is built from several schemas](/mappings/all-of/#closing-the-result).
+[Rules that depend on other properties](../../mappings/conditions/#dependencies) have a page of their own,
+and so does [closing an object that is built from several schemas](../../mappings/all-of/#closing-the-result).

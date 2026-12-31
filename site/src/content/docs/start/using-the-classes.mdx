@@ -10,7 +10,7 @@ import Use from '../../../components/Use.astro';
 An order has an `id`, a `status`, some `lines` and a `payment`. The payment is a card, an invoice or
 the text `"cash"`. [The schema and its classes](#the-schema) are at the end of this page.
 
-The code uses one mapper, made once with [the module](/start/getting-started/#use-the-classes):
+The code uses one mapper, made once with [the module](../../start/getting-started/#use-the-classes):
 
 ```java
 JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule()).build();
@@ -34,7 +34,7 @@ name, here `giftWrap`, is kept in `otherProperties`.
 
 <Use name="using" step="read" />
 
-[Classes and records](/start/classes-and-records/) shows how to tell an absent property from a `null`.
+[Classes and records](../../start/classes-and-records/) shows how to tell an absent property from a `null`.
 
 ## Handle each kind of payment
 
@@ -44,7 +44,7 @@ A `oneOf` of different types is a sealed interface with a type for each option. 
 <Use name="using" step="payment" />
 
 From Java 21 on, a `switch` over the interface can do this too, and the compiler then tells you when
-an option is missing. [anyOf and oneOf](/mappings/any-of-and-one-of/) has the other shapes that a
+an option is missing. [anyOf and oneOf](../../mappings/any-of-and-one-of/) has the other shapes that a
 choice can take.
 
 ## Change it
@@ -61,7 +61,7 @@ is checked yet, so a quantity of 0 is accepted here.
 <Use name="using" step="check" />
 
 `Binder` and `Violation` are in the package `com.xiantrimble.schemabindery.runtime`. [Jakarta
-Validation](/start/jakarta-validation/) can do the same check with your own validator.
+Validation](../../start/jakarta-validation/) can do the same check with your own validator.
 
 ## Write it
 
@@ -70,7 +70,7 @@ first. `giftWrap` is still there.
 
 <Use name="using" step="write" />
 
-[Reading and checking](/start/reading-and-checking/) shows what a refusal looks like and how to turn
+[Reading and checking](../../start/reading-and-checking/) shows what a refusal looks like and how to turn
 the checks on or off.
 
 ## The schema

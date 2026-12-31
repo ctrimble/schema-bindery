@@ -1,0 +1,92 @@
+# Builds the website and puts it online with GitHub Pages.
+#
+# It does nothing while the repository is private, or while Pages isn't set to "GitHub Actions" under
+# Settings > Pages. After that is set, start it once by hand (Actions > Website > Run workflow). From
+# then on it runs for every change on develop.
+name: Website
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  ready:
+    name: Is Pages on?
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    outputs:
+      pages: ${{ steps.look.outputs.pages }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>error.txt); then
+            echo "Pages is built by: $source"
+          elif grep -q 'HTTP 404' error.txt; then
+            source=none
+          else
+            cat error.txt
+            exit 1
+          fi
+          if [ "$source" = workflow ]; then
+            echo 'pages=on' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Not online: set Settings > Pages > Source to "GitHub Actions", then run this again.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    needs: ready
+    if: ${{ needs.ready.outputs.pages == 'on' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - id: pages
+        uses: actions/configure-pages@v6
+      - run: npm ci
+        working-directory: site
+      - run: npm run build
+        working-directory: site
+        env:
+          SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
+          SITE_BASE: ${{ steps.pages.outputs.base_path }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    steps:
+      - id: online
+        uses: actions/deploy-pages@v5

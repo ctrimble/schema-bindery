@@ -133,6 +133,19 @@ h1,
   font-size: var(--sl-text-sm);
 }
 
+.notices-line {
+  margin-top: 0.25rem;
+  font-size: var(--sl-text-sm);
+}
+
+.notice {
+  max-width: 48rem;
+  padding: 1rem;
+  border: 1px solid var(--sl-color-hairline-light);
+  font-size: var(--sl-text-xs);
+  white-space: pre-wrap;
+}
+
 /* Examples */
 
 .example {

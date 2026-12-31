@@ -23,7 +23,7 @@ A part of a document that has an address and a `$schema` of its own can switch v
 ## Documents that name no version
 
 A document without `$schema` is read as 2020-12, or as the version in [the
-setting](/reference/maven-plugin/#settings) `draft`. `@SchemaDocument` says which version it was, and the schema that comes back doesn't gain a `$schema`.
+setting](../../reference/maven-plugin/#settings) `draft`. `@SchemaDocument` says which version it was, and the schema that comes back doesn't gain a `$schema`.
 
 <Example name="no-schema-keyword" />
 
@@ -40,7 +40,7 @@ This one was generated with `draft` set to `7`.
 | Beside a `$ref` | ignored | ignored | ignored | counts | counts |
 | Tuples | `items` | `items` | `items` | `items` | `prefixItems` |
 
-[Every keyword](/reference/keywords/) shows which drafts have it. A keyword that a later draft
+[Every keyword](../../reference/keywords/) shows which drafts have it. A keyword that a later draft
 replaced, such as `dependencies`, keeps working there.
 
 ## Custom meta-schemas

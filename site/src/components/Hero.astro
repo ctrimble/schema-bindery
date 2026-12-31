@@ -5,6 +5,7 @@
  * matches stops the build.
  */
 import { example, fileName } from '../data/examples';
+import { to } from '../data/links';
 import LeftOut from './LeftOut.astro';
 
 const shown = example('first');
@@ -77,8 +78,8 @@ const sheets = [
         Every rule stays on the class as an annotation, so you can get the schema back.
       </p>
       <p class="actions">
-        <a class="primary" href="/start/getting-started/">Get started</a>
-        <a href="/start/how-types-are-picked/">See how schemas map</a>
+        <a class="primary" href={to('/start/getting-started/')}>Get started</a>
+        <a href={to('/start/how-types-are-picked/')}>See how schemas map</a>
       </p>
       <p class="license">
         Free to use under the Apache License 2.0. The classes you generate are yours.

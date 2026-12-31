@@ -5,6 +5,7 @@
  */
 import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
 import { example, fileName, styles, traces } from '../data/examples';
+import { to } from '../data/links';
 import LeftOut from './LeftOut.astro';
 import Values from './Values.astro';
 
@@ -42,7 +43,7 @@ const shown = example(name);
                   <TabItem label="Full">
                     <p class="left-out">
                       The whole files, as generated. The marked lines name the schema that a type was
-                      made from: <a href="/start/getting-schemas-back/#trace-a-class">how to trace a
+                      made from: <a href={to('/start/getting-schemas-back/#trace-a-class')}>how to trace a
                       class</a>.
                     </p>
                     {files.map((file) => (
@@ -65,5 +66,5 @@ const shown = example(name);
     </div>
   </div>
   {!noValues && shown.values.length > 0 && <Values values={shown.values} />}
-  <p class="more"><a href={`/examples/${name}/`}>This example on a page of its own</a></p>
+  <p class="more"><a href={to(`/examples/${name}/`)}>This example on a page of its own</a></p>
 </div>
