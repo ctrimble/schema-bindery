@@ -32,6 +32,7 @@ import com.xiantrimble.schemabindery.generator.JavaType.ListOf;
 import com.xiantrimble.schemabindery.generator.JavaType.MapOf;
 import com.xiantrimble.schemabindery.generator.JavaType.Scalar;
 import com.xiantrimble.schemabindery.runtime.Immutable;
+import com.xiantrimble.schemabindery.runtime.Mutable;
 import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
@@ -500,7 +501,7 @@ final class SourceWriter {
     inheritedNames(key, inherited, new HashSet<>());
     Set<String> hidden = new HashSet<>(inherited);
     nested.getOrDefault(key, List.of()).forEach(inner -> hidden.add(names.of(inner).simpleName()));
-    if (isRecord(key)) {
+    if (hasBuilder(key)) {
       hidden.add("Builder");
     }
     names.enter(key, hidden);
@@ -545,7 +546,7 @@ final class SourceWriter {
     }
   }
 
-  /** Says which schema a type comes from. Every type but the builders of records has this. */
+  /** Says which schema a type comes from. Every type but the builders has this. */
   private static AnnotationSpec.Builder origin(Location from) {
     AnnotationSpec.Builder schema = AnnotationSpec.builder(JsonSchema.class);
     if (!from.pointer().isEmpty()) {
@@ -768,6 +769,9 @@ final class SourceWriter {
     if (!plan.matching().isEmpty()) {
       emptyConstructor(out);
       needsModule(out, self);
+    }
+    if (hasBuilder(key)) {
+      builder(out, key, objectComponents(key), null);
     }
     common(out, self, fields);
     return out;
@@ -1023,6 +1027,9 @@ final class SourceWriter {
     methods.forEach(out::addMethod);
     emptyConstructor(out);
     needsModule(out, self);
+    if (hasBuilder(key)) {
+      builder(out, key, tupleComponents(key), null);
+    }
     common(out, self, fields);
     return out;
   }
@@ -1099,12 +1106,18 @@ final class SourceWriter {
 
   private TypeSpec.Builder recordObject(Key key) {
     Shapes.ObjectPlan plan = (Shapes.ObjectPlan) plans.get(key);
-    ClassName self = names.of(key);
-    TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(self));
+    TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(names.of(key)));
     if (options.jackson()) {
       out.addAnnotation(nonNull());
     }
     share(key, out);
+    recordBody(out, key, objectComponents(key), !plan.matching().isEmpty());
+    return out;
+  }
+
+  /** What a record has as components, and a class as fields. */
+  private List<Component> objectComponents(Key key) {
+    Shapes.ObjectPlan plan = (Shapes.ObjectPlan) plans.get(key);
     List<Component> components = new ArrayList<>();
     for (Named named : named(key)) {
       Shapes.Member member = named.member();
@@ -1140,8 +1153,7 @@ final class SourceWriter {
     Set<String> taken = new HashSet<>();
     components.forEach(c -> taken.add(c.name().toLowerCase(Locale.ROOT)));
     components.add(unfitComponent(unfitName(taken)));
-    recordBody(out, key, components, !plan.matching().isEmpty());
-    return out;
+    return components;
   }
 
   private Component mapComponent(
@@ -1163,8 +1175,14 @@ final class SourceWriter {
   }
 
   private TypeSpec.Builder recordTuple(Key key) {
-    Shapes.TuplePlan plan = (Shapes.TuplePlan) plans.get(key);
     TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(names.of(key)));
+    recordBody(out, key, tupleComponents(key), true);
+    return out;
+  }
+
+  /** What a record has as components, and a class as fields. */
+  private List<Component> tupleComponents(Key key) {
+    Shapes.TuplePlan plan = (Shapes.TuplePlan) plans.get(key);
     List<Component> components = new ArrayList<>();
     for (Named named : named(plan.positions(), TUPLE_NAMES, true)) {
       Shapes.Member member = named.member();
@@ -1190,8 +1208,7 @@ final class SourceWriter {
               null));
     }
     components.add(unfitComponent("unfitValues"));
-    recordBody(out, key, components, true);
-    return out;
+    return components;
   }
 
   private TypeSpec.Builder recordWrapper(Key key) {
@@ -1252,7 +1269,7 @@ final class SourceWriter {
         .build();
   }
 
-  /** The components, the constructor that copies, and the builder. */
+  /** The components, the constructor that copies, and the builder if there is one. */
   private void recordBody(
       TypeSpec.Builder out, Key key, List<Component> members, boolean needsModule) {
     ClassName self = names.of(key);
@@ -1305,6 +1322,37 @@ final class SourceWriter {
       needsModule(out, self);
     }
 
+    if (hasBuilder(key)) {
+      builder(out, key, components, tracked.isEmpty() ? null : nulls);
+    }
+    CodeBlock.Builder notes = CodeBlock.builder();
+    for (Component component : components) {
+      documentation(component.schema())
+          .ifPresent(text -> notes.add("@param $L $L", component.name(), text));
+    }
+    if (!notes.isEmpty()) {
+      out.addJavadoc("\n").addJavadoc(notes.build());
+    }
+  }
+
+  private boolean hasBuilder(Key key) {
+    if (key.form() != Form.OBJECT && key.form() != Form.TUPLE) {
+      return false;
+    }
+    return options.builders() == null ? isRecord(key) : options.builders() != Builders.NONE;
+  }
+
+  /**
+   * Adds the builder of a record or a class.
+   *
+   * @param components what the builder sets
+   * @param nulls the component of a record that names the explicit nulls, or {@code null} if it has
+   *     none
+   */
+  private void builder(
+      TypeSpec.Builder out, Key key, List<Component> components, String nulls) {
+    ClassName self = names.of(key);
+    boolean record = isRecord(key);
     String builderName = "Builder";
     Set<String> types = new HashSet<>();
     self.simpleNames().forEach(name -> types.add(name.toLowerCase(Locale.ROOT)));
@@ -1328,59 +1376,73 @@ final class SourceWriter {
             .addStatement("$T out = new $T()", builder, builder);
     TypeSpec.Builder type =
         TypeSpec.classBuilder(builder).addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL);
+    MethodSpec.Builder build =
+        MethodSpec.methodBuilder("build").addModifiers(Modifier.PUBLIC).returns(self);
+    if (!record) {
+      build.addStatement("$T out = new $T()", self, self);
+    }
+    List<MethodSpec> methods = new ArrayList<>();
     for (Component component : components) {
-      boolean isNulls = component.name().equals(nulls);
-      FieldSpec.Builder field =
-          FieldSpec.builder(component.type(), component.name(), Modifier.PRIVATE);
-      if (isNulls) {
-        field.initializer("new $T<>()", java.util.TreeSet.class);
-        toBuilder.addStatement("out.$N.addAll(this.$N)", nulls, nulls);
-      } else {
-        toBuilder.addStatement("out.$N = this.$N", component.name(), component.name());
-      }
+      String name = component.name();
+      FieldSpec.Builder field = FieldSpec.builder(component.type(), name, Modifier.PRIVATE);
       if (component.start() != null) {
         field.initializer(component.start());
       }
+      if (name.equals(nulls)) {
+        type.addField(field.initializer("new $T<>()", java.util.TreeSet.class).build());
+        toBuilder.addStatement("out.$N.addAll(this.$N)", name, name);
+        continue;
+      }
       type.addField(field.build());
-    }
-    for (Component component : members) {
+      toBuilder.addStatement("out.$N = this.$N", name, name);
+      // Java has an equals(Object) of its own.
+      boolean taken = name.equals("equals") && component.type().equals(ClassName.OBJECT);
       MethodSpec.Builder with =
-          MethodSpec.methodBuilder(component.name())
+          MethodSpec.methodBuilder(taken ? name + "_" : name)
               .addModifiers(Modifier.PUBLIC)
               .returns(builder)
-              .addParameter(component.type(), component.name())
-              .addStatement("this.$N = $N", component.name(), component.name());
+              .addParameter(component.type(), name)
+              .addStatement("this.$N = $N", name, name);
       if (component.trackedAs() != null) {
         with.addJavadoc("Passing {@code null} writes a {@code null}. Leave out the call to have none.\n");
-        with.beginControlFlow("if ($N == null)", component.name())
+      }
+      if (component.trackedAs() != null && record) {
+        with.beginControlFlow("if ($N == null)", name)
             .addStatement("this.$N.add($L)", nulls, Metadata.literal(component.trackedAs()))
             .nextControlFlow("else")
             .addStatement("this.$N.remove($L)", nulls, Metadata.literal(component.trackedAs()))
             .endControlFlow();
       }
-      type.addMethod(with.addStatement("return this").build());
+      if (!record) {
+        if (component.copy() == null) {
+          build.addStatement("out.$N = this.$N", name, name);
+        } else {
+          build.addStatement(
+              "out.$N = $T.$L(this.$N)", name, Mutable.class, component.copy(), name);
+        }
+        if (component.trackedAs() != null) {
+          type.addField(boolean.class, name + "Present", Modifier.PRIVATE);
+          toBuilder.addStatement("out.$NPresent = this.$NPresent", name, name);
+          with.addStatement("this.$NPresent = true", name);
+          build.addStatement("out.$NPresent = this.$NPresent", name, name);
+        }
+      }
+      methods.add(with.addStatement("return this").build());
     }
-    type.addMethod(
-        MethodSpec.methodBuilder("build")
-            .addModifiers(Modifier.PUBLIC)
-            .returns(self)
-            .addStatement(
-                "return new $T($L)",
-                self,
-                components.stream()
-                    .map(c -> CodeBlock.of("$N", c.name()))
-                    .collect(CodeBlock.joining(", ")))
-            .build());
+    methods.forEach(type::addMethod);
+    if (record) {
+      build.addStatement(
+          "return new $T($L)",
+          self,
+          components.stream()
+              .map(c -> CodeBlock.of("$N", c.name()))
+              .collect(CodeBlock.joining(", ")));
+    } else {
+      build.addStatement("return out");
+    }
+    type.addMethod(build.build());
     out.addMethod(toBuilder.addStatement("return out").build());
     out.addType(type.build());
-    CodeBlock.Builder notes = CodeBlock.builder();
-    for (Component component : components) {
-      documentation(component.schema())
-          .ifPresent(text -> notes.add("@param $L $L", component.name(), text));
-    }
-    if (!notes.isEmpty()) {
-      out.addJavadoc("\n").addJavadoc(notes.build());
-    }
   }
 
   /** The properties of one type that others build on with {@code allOf}. */

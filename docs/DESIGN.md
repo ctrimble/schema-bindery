@@ -251,10 +251,24 @@ and give back the same schemas. What differs:
 - **Absent or null**: a record's component is `null` for both. A last component, `explicitNulls`,
   names the properties that are `null` in the JSON. It is only there if the schema allows null on an
   optional property.
-- **Making and changing**: each record has a `builder()` and a `toBuilder()`. The builder starts with
-  the values that a `const` fixes. Passing `null` to it writes a `null`.
 - **Lists and maps** are copied and can't be changed.
 - An object with more than 240 properties stays a mutable class, since Java limits a record's size.
+
+### Builders
+
+`--builders` says which ones the classes get. Left out, records get plain ones, since there is no other
+handy way to make one, and mutable classes none, since they have setters. So the setting changes no
+output that it isn't used for.
+
+- **Plain**: `builder()` and `toBuilder()`, the same on classes, records and tuples. The builder is a
+  class of its own with one method per property, in any order.
+- **Fixed values**: the builder starts with the values that a `const` fixes on required properties. A
+  `default` stays an annotation, because writing it would add to the JSON what nobody put there.
+- **Null**: passing `null` for an optional property that may be null writes a `null`. A required one that
+  may be null is written as `null` when left out.
+- **No checks**: `build()` never fails. The rules are checked by `validate` and on writing.
+- **Lists and maps** are copied when the object is made, so two objects from one builder share none.
+- A union has no builder. Each of its options has its own.
 
 ### Conflicts
 

@@ -83,6 +83,13 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   private String style;
 
   /**
+   * Which builders the classes come with: <code>none</code>, or <code>plain</code>, which take the
+   * properties in any order. Records have plain ones and mutable classes none if this is left out.
+   */
+  @Parameter(property = "schemaBindery.builders")
+  private String builders;
+
+  /**
    * Whether the build fails if a schema or a property can never match. It goes on with a warning if
    * this is left out.
    */
@@ -193,6 +200,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
       case JACKSON -> jackson;
       case VALIDATION -> validation;
       case STYLE -> style;
+      case BUILDERS -> builders;
       case FAIL_ON_CONFLICT -> failOnConflict;
       case STRICT_TYPES -> strictTypes;
     };

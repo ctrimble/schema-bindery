@@ -22,7 +22,13 @@ public enum Setting {
         Options o = settings.options();
         return settings.with(
             new Options(
-                value, o.defaultDraft(), o.jackson(), o.strictTypes(), o.style(), o.validation()));
+                value,
+                o.defaultDraft(),
+                o.jackson(),
+                o.strictTypes(),
+                o.style(),
+                o.validation(),
+                o.builders()));
       }),
   /** The version of documents without {@code $schema}. */
   DRAFT(
@@ -52,6 +58,14 @@ public enum Setting {
       "<style>",
       "mutable, for classes with getters and setters, or records (default: mutable)",
       (settings, value) -> settings.with(settings.options().withStyle(style(value)))),
+  /** Which builders the classes come with. */
+  BUILDERS(
+      "builders",
+      "--builders",
+      "<kind>",
+      "none, or plain, for builders that take the properties in any order (default: plain for"
+          + " records, none for mutable classes)",
+      (settings, value) -> settings.with(settings.options().withBuilders(builders(value)))),
   /** Whether conflicts are errors. */
   FAIL_ON_CONFLICT(
       "failOnConflict",
@@ -135,6 +149,15 @@ public enum Setting {
       default ->
           throw new IllegalArgumentException(
               "There is no style " + text + ". Use mutable or records");
+    };
+  }
+
+  private static Builders builders(String text) {
+    return switch (text) {
+      case "none" -> Builders.NONE;
+      case "plain" -> Builders.PLAIN;
+      default ->
+          throw new IllegalArgumentException("There are no " + text + " builders. Use none or plain");
     };
   }
 

@@ -14,6 +14,8 @@ import com.xiantrimble.schemabindery.annotation.Draft;
  * @param style mutable classes or records
  * @param validation whether to add the constraint that lets Jakarta Validation check the classes.
  *     They need the {@code schema-bindery-validation} library then.
+ * @param builders which builders to add, or {@code null} for the usual ones: plain ones for records,
+ *     none for mutable classes
  */
 public record Options(
     String basePackage,
@@ -21,34 +23,46 @@ public record Options(
     boolean jackson,
     boolean strictTypes,
     Style style,
-    boolean validation) {
+    boolean validation,
+    Builders builders) {
   /** The defaults for a package. */
   public static Options of(String basePackage) {
-    return new Options(basePackage, Draft.DRAFT_2020_12, true, false, Style.MUTABLE, false);
+    return new Options(basePackage, Draft.DRAFT_2020_12, true, false, Style.MUTABLE, false, null);
   }
 
   /** The same options with another default version. */
   public Options withDefaultDraft(Draft draft) {
-    return new Options(basePackage, draft, jackson, strictTypes, style, validation);
+    return new Options(
+        basePackage, draft, jackson, strictTypes, style, validation, builders);
   }
 
   /** The same options, with Jackson's annotations or without. */
   public Options withJackson(boolean annotations) {
-    return new Options(basePackage, defaultDraft, annotations, strictTypes, style, validation);
+    return new Options(
+        basePackage, defaultDraft, annotations, strictTypes, style, validation, builders);
   }
 
   /** The same options, with strict types or without. */
   public Options withStrictTypes(boolean strict) {
-    return new Options(basePackage, defaultDraft, jackson, strict, style, validation);
+    return new Options(
+        basePackage, defaultDraft, jackson, strict, style, validation, builders);
   }
 
   /** The same options with another style. */
   public Options withStyle(Style other) {
-    return new Options(basePackage, defaultDraft, jackson, strictTypes, other, validation);
+    return new Options(
+        basePackage, defaultDraft, jackson, strictTypes, other, validation, builders);
   }
 
   /** The same options, with the constraint for Jakarta Validation or without. */
   public Options withValidation(boolean constraint) {
-    return new Options(basePackage, defaultDraft, jackson, strictTypes, style, constraint);
+    return new Options(
+        basePackage, defaultDraft, jackson, strictTypes, style, constraint, builders);
+  }
+
+  /** The same options with other builders. {@code null} means the usual ones for the style. */
+  public Options withBuilders(Builders other) {
+    return new Options(
+        basePackage, defaultDraft, jackson, strictTypes, style, validation, other);
   }
 }
