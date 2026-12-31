@@ -10,6 +10,29 @@
   <packaging>pom</packaging>
   <name>Schema Bindery</name>
   <description>JSON Schema binding for Java: classes from schema documents, and the documents back from the classes.</description>
+  <url>https://github.com/ctrimble/schema-bindery</url>
+
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>ctrimble</id>
+      <name>Christian Trimble</name>
+      <url>https://github.com/ctrimble</url>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/ctrimble/schema-bindery.git</connection>
+    <developerConnection>scm:git:git@github.com:ctrimble/schema-bindery.git</developerConnection>
+    <url>https://github.com/ctrimble/schema-bindery</url>
+  </scm>
 
   <modules>
     <module>annotations</module>
@@ -79,6 +102,20 @@
   </dependencyManagement>
 
   <build>
+    <resources>
+      <resource>
+        <directory>${project.basedir}/src/main/resources</directory>
+      </resource>
+      <resource>
+        <!-- Every jar carries the license and the notices. -->
+        <directory>${project.basedir}/..</directory>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
+        <targetPath>META-INF</targetPath>
+      </resource>
+    </resources>
     <pluginManagement>
       <plugins>
         <plugin>

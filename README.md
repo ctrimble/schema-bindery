@@ -2,7 +2,7 @@
 
 JSON Schema binding for Java.
 
-Schema Bindery isn't licensed yet. All rights are reserved until a license is added.
+Free to use under the [Apache License 2.0](LICENSE). [The classes you generate are yours](#license).
 
 Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson, report what
 breaks the schema's rules, and can give the schemas back.
@@ -232,7 +232,20 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 | `maven-plugin` | Runs the generator in a Maven build. |
 | `tests` | The whole trip, including the official JSON Schema Test Suite. |
 
-## Third-party files
+## License
 
-`tests/src/test/resources/suite` is from the JSON Schema Test Suite (MIT). The meta-schemas in
-`runtime` are from json-schema.org (BSD 3-clause or AFL 3.0). Each folder has its notice.
+Schema Bindery is under the [Apache License 2.0](LICENSE). You can use, change and share it, also in
+commercial and closed software, as long as you keep the license and the [notices](NOTICE) with it.
+
+The license doesn't reach the classes you generate. They come from your schemas, and Schema Bindery's
+authors claim no rights in them, including the parts that are the same in every class. Use them under
+any terms you like, without a notice. The jars they need at run time stay under the Apache License.
+
+### Files from others
+
+| Where | What | License |
+|---|---|---|
+| `runtime/src/main/resources/`…`/metaschemas` | The meta-schemas of json-schema.org | BSD 3-clause or AFL 3.0 |
+| `tests/src/test/resources/suite` | The JSON Schema Test Suite. It isn't in any jar. | MIT |
+
+Each folder has its license beside the files.
