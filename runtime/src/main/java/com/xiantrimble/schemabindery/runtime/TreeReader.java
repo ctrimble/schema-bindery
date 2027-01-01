@@ -91,8 +91,12 @@ final class TreeReader implements TokenReader {
     return current;
   }
 
+  /** Does nothing, since nobody is waiting for what comes after the value. */
   @Override
-  public RuntimeException error(String message) {
-    return new JsonException(message);
+  public void skipRest() {}
+
+  @Override
+  public RuntimeException error(String message, Throwable cause) {
+    return new JsonException(message, cause);
   }
 }

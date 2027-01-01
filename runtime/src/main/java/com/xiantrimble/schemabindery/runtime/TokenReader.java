@@ -44,8 +44,16 @@ public interface TokenReader {
   /** The number with all its digits, at a {@link Token#NUMBER}. */
   BigDecimal number();
 
-  /** An error at this place, of the kind that the library has for bad JSON. */
-  RuntimeException error(String message);
+  /** Goes on to the last token of the value from wherever in it the parser is. */
+  void skipRest();
+
+  /**
+   * An error at this place, of the kind that the library has for bad JSON.
+   *
+   * @param cause what is wrong, or null if the message says it all. It is a {@link
+   *     SchemaViolationException} for broken rules.
+   */
+  RuntimeException error(String message, Throwable cause);
 
   /**
    * Reads the value that starts here as plain Java values, and stops at its last token.
@@ -78,12 +86,12 @@ public interface TokenReader {
       case TRUE -> Boolean.TRUE;
       case FALSE -> Boolean.FALSE;
       case NULL -> null;
-      default -> throw error("Unexpected " + token());
+      default -> throw error("Unexpected " + token(), null);
     };
   }
 
   /** The error for an object that has a key twice. Nobody can say which of the two counts. */
   default RuntimeException twice(String name) {
-    return error("The key \"" + name + "\" is there twice");
+    return error("The key \"" + name + "\" is there twice", null);
   }
 }

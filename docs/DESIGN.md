@@ -375,6 +375,10 @@ JSON-B have none yet.
 
 - **Nothing is held back.** Each token goes on as soon as it is checked. So a reader can have seen values
   of an object that turns out to be broken, and it is the failing parser that keeps it from being used.
+- **Two places to check at.** For generated classes, `Binder.readTokens` takes the setting, and checks
+  each token before it binds it. So any adapter that gives the binder tokens can do it, and each text
+  and number is read from the parser once. For whatever else reads JSON there is an adapter's own
+  validating parser. `StreamValidator` holds what those have in common.
 - **Validator and binder know nothing of each other.** For a `oneOf`, each finds the option by itself.
 - **How**: each open object or array has one evaluation for each schema that applies to it: the schema
   itself, what it refers to, and each option. All of them see each token. An option that has failed

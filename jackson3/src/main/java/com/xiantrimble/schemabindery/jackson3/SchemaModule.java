@@ -8,7 +8,6 @@ import com.xiantrimble.schemabindery.runtime.TokenReader;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -43,8 +42,8 @@ import tools.jackson.databind.ser.std.StdSerializer;
  * <p>It reads whatever it can. {@link Binder#validate} lists the rules that an object breaks. What
  * breaks a rule isn't written. Pass a {@link Binder} to refuse it on reading too, or to write it.
  *
- * <p>Pass {@link OnViolation} to refuse it while the JSON is parsed. A {@link ValidatingParser}
- * then sits between the parser and what reads each object of a generated class.
+ * <p>Pass {@link OnViolation} to refuse it while the JSON is parsed. Each object of a generated class
+ * is then checked token by token. {@link ValidatingParser} does that for whatever else reads JSON.
  */
 public final class SchemaModule extends JacksonModule {
   private final transient Binder binder;
@@ -130,24 +129,11 @@ public final class SchemaModule extends JacksonModule {
 
     @Override
     public Object deserialize(JsonParser parser, DeserializationContext context) {
-      Tokens tokens =
-          new Tokens(
-              onViolation == OnViolation.REPORT
-                  ? parser
-                  : new ValidatingParser(parser, type, onViolation));
       try {
-        return binder.readTokens(tokens, type);
+        return binder.readTokens(new Tokens(parser), type, onViolation);
       } catch (JsonException e) {
-        // What is wrong with the rest counts too, above all for who checks it.
-        tokens.skipRest();
         throw (DatabindException)
             MismatchedInputException.from(parser, type, e.getMessage()).initCause(e);
-      } catch (JacksonException e) {
-        throw e;
-      } catch (RuntimeException e) {
-        // From a converter.
-        tokens.skipRest();
-        throw e;
       }
     }
 
@@ -195,7 +181,7 @@ public final class SchemaModule extends JacksonModule {
             case VALUE_TRUE -> Token.TRUE;
             case VALUE_FALSE -> Token.FALSE;
             case VALUE_NULL -> Token.NULL;
-            default -> throw error("Unexpected " + now);
+            default -> throw error("Unexpected " + now, null);
           };
       if (now.isStructStart()) {
         open++;
@@ -205,7 +191,8 @@ public final class SchemaModule extends JacksonModule {
       return token;
     }
 
-    void skipRest() {
+    @Override
+    public void skipRest() {
       while (open > 0) {
         next();
       }
@@ -242,8 +229,13 @@ public final class SchemaModule extends JacksonModule {
     }
 
     @Override
-    public RuntimeException error(String message) {
-      return new StreamReadException(parser, message);
+    public RuntimeException error(String message, Throwable cause) {
+      StreamReadException error = new StreamReadException(parser, message, cause);
+      if (cause != null) {
+        // Nobody gets to read the token that it failed at, not even by trying again.
+        parser.clearCurrentToken();
+      }
+      return error;
     }
   }
 
