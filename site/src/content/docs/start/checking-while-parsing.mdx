@@ -91,8 +91,9 @@ Two frameworks have limits of their own:
 
 - **Gson**: `ValidatingReader` reads the text itself. It can't go around another `JsonReader`, because Gson
   reaches into the fields of its readers.
-- **JSON-B**: Johnzon reads the whole document before it asks for a generated object. The setting refuses the
-  same values there, but saves no parsing. With a `ValidatingParser` it stops as early as the others.
+- **JSON-B**: Johnzon reads the whole document before it asks for a generated object, and keeps the last of
+  two equal keys. The setting refuses the same values there otherwise, but saves no parsing. With a
+  `ValidatingParser` Johnzon stops as early as the others, also at a second key.
 
 The [repository](https://github.com/ctrimble/schema-bindery/blob/develop/docs/DESIGN.md#checking-while-parsing)
 describes how the validator works.
