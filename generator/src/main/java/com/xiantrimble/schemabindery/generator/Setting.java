@@ -27,6 +27,7 @@ public enum Setting {
                 value,
                 o.defaultDraft(),
                 o.jackson(),
+                o.jsonb(),
                 o.strictTypes(),
                 o.style(),
                 o.validation(),
@@ -56,6 +57,13 @@ public enum Setting {
       null,
       "leave out Jackson's own annotations",
       (settings, value) -> settings.with(settings.options().withJackson(isTrue(value)))),
+  /** Whether JSON-B can find the adapter for the classes. */
+  JSONB(
+      "jsonb",
+      "--jsonb",
+      null,
+      "have the classes implement SchemaValue, which JSON-B needs to read and write them",
+      (settings, value) -> settings.with(settings.options().withJsonb(isTrue(value)))),
   /** Whether the classes have the constraint for Jakarta Validation. */
   VALIDATION(
       "validation",

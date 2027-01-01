@@ -37,6 +37,7 @@ import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.JsonException;
 import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
+import com.xiantrimble.schemabindery.runtime.SchemaValue;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -493,6 +494,7 @@ final class SourceWriter {
                 .build());
       }
       wrapper.recordConstructor(header.build());
+      mark(wrapper);
       constraint(wrapper);
       if (item != null) {
         wrapper.addMethod(
@@ -605,6 +607,9 @@ final class SourceWriter {
         .map(names::of)
         .sorted(Comparator.comparing(ClassName::toString))
         .forEach(out::addSuperinterface);
+    if (key.form() != Form.SHARED) {
+      mark(out);
+    }
     if (unions.stream().anyMatch(union -> item(union) != null)) {
       // It can only be the item. The list has a record around it.
       out.addMethod(asList(names.of(key), CodeBlock.of("$T.of(this)", List.class)));
@@ -627,6 +632,16 @@ final class SourceWriter {
   private void constraint(TypeSpec.Builder out) {
     if (options.validation()) {
       out.addAnnotation(ClassName.get("com.xiantrimble.schemabindery.validation", "MatchesSchema"));
+    }
+  }
+
+  /**
+   * Marks a type, so that JSON-B finds the adapter for it. JSON-B only knows adapters for a type, and
+   * looks at the interfaces that a class itself names, not at those above them.
+   */
+  private void mark(TypeSpec.Builder out) {
+    if (options.jsonb()) {
+      out.addSuperinterface(SchemaValue.class);
     }
   }
 

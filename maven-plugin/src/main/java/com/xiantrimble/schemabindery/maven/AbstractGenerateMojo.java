@@ -82,6 +82,13 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   private Boolean jackson;
 
   /**
+   * Whether the classes implement <code>SchemaValue</code>, which JSON-B needs to read and write
+   * them. They don't if this is left out.
+   */
+  @Parameter(property = "schemaBindery.jsonb")
+  private Boolean jsonb;
+
+  /**
    * Whether the classes have the constraint that lets Jakarta Validation check them. They don't if
    * this is left out.
    */
@@ -265,6 +272,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
       case PACKAGE -> packageName;
       case DRAFT -> draft;
       case JACKSON -> jackson;
+      case JSONB -> jsonb;
       case VALIDATION -> validation;
       case STYLE -> style;
       case BUILDERS -> builders;

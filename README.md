@@ -4,8 +4,8 @@ JSON Schema binding for Java.
 
 Free to use under the [Apache License 2.0](LICENSE). [The classes you generate are yours](#license).
 
-Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson or Gson, report what
-breaks the schema's rules, and can give the schemas back.
+Turns JSON Schema documents into Java classes. The classes read and write JSON through Jackson, Gson or
+JSON-B, report what breaks the schema's rules, and can give the schemas back.
 
 This is a first version. [docs/DESIGN.md](docs/DESIGN.md) explains the choices and
 [docs/KEYWORDS.md](docs/KEYWORDS.md) covers every keyword from draft 4 to 2020-12.
@@ -20,7 +20,7 @@ with `mvn install`. Then a project names the plugin in its `pom.xml` and gets it
 <dependencies>
   <dependency>
     <groupId>com.xiantrimble.schemabindery</groupId>
-    <artifactId>schema-bindery-jackson3</artifactId>  <!-- or -jackson2 or -gson -->
+    <artifactId>schema-bindery-jackson3</artifactId>  <!-- or -jackson2, -gson or -jsonb -->
     <version>0.1.0-SNAPSHOT</version>
   </dependency>
 </dependencies>
@@ -50,6 +50,9 @@ It reads every `.json` file under `src/main/json-schema`. The source goes to
 With Gson, add `<jackson>false</jackson>` to the configuration. Gson has no use for Jackson's
 annotations, and without Jackson in the project the classes don't compile with them.
 
+With JSON-B, add `<jackson>false</jackson>` and `<jsonb>true</jsonb>`. The project also needs an
+implementation of JSON-B 3.0, such as `org.eclipse:yasson`, unless its server brings one.
+
 Each document becomes one file: `order.schema.json` gives `OrderSchema`, with `Order` and a class for
 every definition inside it. Types written in place, such as an enum on one property, are inside the
 class they belong to.
@@ -68,6 +71,7 @@ The generator's own command line has the same ones.
 | `style` | `--style` | `mutable`, the default, for classes with getters and setters, or `records`. |
 | `builders` | `--builders` | `plain` or `staged` adds [builders](#builders), `none` leaves them out. Left out, records have plain ones and mutable classes none. |
 | `jackson` | `--no-jackson` | `false` leaves Jackson's own annotations out. |
+| `jsonb` | `--jsonb` | `true` has the classes implement `SchemaValue`, by which [JSON-B](#with-json-b) finds the adapter for them. |
 | `validation` | `--validation` | `true` adds the constraint for [Jakarta Validation](#with-jakarta-validation). |
 | `failOnConflict` | `--fail-on-conflict` | `true` makes conflicts an error. |
 | `strictTypes` | `--strict-types` | `true` picks only types that fit every value a schema allows. |
@@ -213,8 +217,33 @@ Gson does the same with `gson.fromJson(json, Order.class)` and `gson.toJson(orde
 `SchemaAdapterFactory`: by itself it writes the fields of a class under their Java names. An order's
 own nulls are written even where Gson leaves out others.
 
-An application needs the `annotations`, `runtime` and `jackson2`, `jackson3` or `gson` jars. The last one
-brings the others along. It never needs the generator.
+An application needs the `annotations`, `runtime` and `jackson2`, `jackson3`, `gson` or `jsonb` jars. The
+last one brings the others along. It never needs the generator.
+
+### With JSON-B
+
+Generate the classes with `<jsonb>true</jsonb>`, and register the adapter's two halves:
+
+```java
+Jsonb jsonb = JsonbBuilder.create(
+    new JsonbConfig()
+        .withDeserializers(new SchemaDeserializer())
+        .withSerializers(new SchemaSerializer()));
+
+Order order = jsonb.fromJson(json, Order.class);
+String text = jsonb.toJson(order);
+```
+
+It needs both, the setting and the adapter. Without one of them there is no error, but JSON-B goes by the
+class's own getters, and writes wrong names and members that aren't in the schema. Each half takes a `Binder` too.
+
+It is tested with Yasson 3.0 and Apache Johnzon 2.2. They don't ask an adapter for everything:
+
+- **An enum as the whole document**: `jsonb.fromJson("\"new\"", Status.class)` doesn't work in either. They
+  look for a Java constant with that name. `Status.of("new")` does it.
+- **Johnzon** only asks for JSON objects. An enum, a tuple or another class that isn't an object in JSON
+  works inside generated classes, but not as a member of your own. Johnzon even writes such an enum by
+  its Java name without an error. It also keeps the last of two equal keys, where the others refuse both.
 
 ### Builders
 
@@ -285,6 +314,7 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 | `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
 | `jackson2`, `jackson3` | A `SchemaModule` each. |
 | `gson` | A `SchemaAdapterFactory`. |
+| `jsonb` | A `SchemaDeserializer` and a `SchemaSerializer`. |
 | `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with the `validation` setting. |
 | `generator` | The generator and its command line. |
 | `maven-plugin` | Runs the generator in a Maven build. |

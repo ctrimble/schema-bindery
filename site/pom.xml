@@ -17,11 +17,13 @@
     <module>../runtime</module>
     <module>../jackson3</module>
     <module>../gson</module>
+    <module>../jsonb</module>
     <module>../validation</module>
     <module>../generator</module>
     <module>../maven-plugin</module>
     <module>projects/shop</module>
     <module>projects/gson</module>
+    <module>projects/jsonb</module>
     <module>projects/several</module>
     <module>projects/people</module>
     <module>projects/orders</module>

@@ -72,6 +72,7 @@ abstract class RoundTripSuite {
                     .withStrictTypes(strict)
                     .withStyle(style)
                     .withBuilders(builders)
+                    .withJsonb(true)
                     .withValidation(true));
         c.others().forEach(generator::add);
         files.addAll(generator.add("schema.json", c.schema()).generate());
@@ -329,7 +330,7 @@ abstract class RoundTripSuite {
     Binder binder = Binder.create().checkOnWrite(false);
     Map<String, Framework> frameworks = Framework.all(binder);
     List<String> wrong = new ArrayList<>();
-    int[] count = new int[1];
+    Map<String, Integer> count = new TreeMap<>();
     packages.forEach(
         (c, name) -> {
           Class<?> type = root(name);
@@ -343,6 +344,9 @@ abstract class RoundTripSuite {
             String json = Json.write(i.data());
             frameworks.forEach(
                 (framework, mapper) -> {
+                  if (!mapper.asksFor(i.data(), type, expected)) {
+                    return;
+                  }
                   String label = c + " / " + i.description() + " with " + framework;
                   try {
                     Object read = mapper.read(json, type);
@@ -353,14 +357,14 @@ abstract class RoundTripSuite {
                     if (!Json.equal(i.data(), Json.parse(written))) {
                       wrong.add(label + ": " + json + " became " + written);
                     }
-                    count[0]++;
+                    count.merge(framework, 1, Integer::sum);
                   } catch (Exception e) {
                     wrong.add(label + " threw " + e);
                   }
                 });
           }
         });
-    System.out.println(style + ", read and written through frameworks: " + count[0]);
+    System.out.println(style + ", read and written through frameworks: " + count);
     assertEquals("", String.join("\n", wrong));
   }
 
