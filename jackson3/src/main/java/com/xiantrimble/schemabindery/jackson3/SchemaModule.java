@@ -3,6 +3,7 @@ package com.xiantrimble.schemabindery.jackson3;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.JsonException;
+import com.xiantrimble.schemabindery.runtime.OnViolation;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,9 +42,13 @@ import tools.jackson.databind.ser.std.StdSerializer;
  *
  * <p>It reads whatever it can. {@link Binder#validate} lists the rules that an object breaks. What
  * breaks a rule isn't written. Pass a {@link Binder} to refuse it on reading too, or to write it.
+ *
+ * <p>Pass {@link OnViolation} to refuse it while the JSON is parsed. A {@link ValidatingParser}
+ * then sits between the parser and what reads each object of a generated class.
  */
 public final class SchemaModule extends JacksonModule {
   private final transient Binder binder;
+  private final OnViolation onViolation;
 
   /** A module that reads what it can, and refuses to write what breaks a rule. */
   public SchemaModule() {
@@ -52,7 +57,23 @@ public final class SchemaModule extends JacksonModule {
 
   /** A module with a binder of your own. */
   public SchemaModule(Binder binder) {
+    this(binder, OnViolation.REPORT);
+  }
+
+  /** A module that checks each object of a generated class while it is parsed. */
+  public SchemaModule(OnViolation onViolation) {
+    this(Binder.create(), onViolation);
+  }
+
+  /**
+   * A module with a binder of your own that checks each object while it is parsed.
+   *
+   * @param onViolation with {@link OnViolation#REPORT} nothing is checked until you ask {@link
+   *     Binder#validate} for the list, as without this setting
+   */
+  public SchemaModule(Binder binder, OnViolation onViolation) {
     this.binder = binder;
+    this.onViolation = onViolation;
   }
 
   @Override
@@ -109,14 +130,19 @@ public final class SchemaModule extends JacksonModule {
 
     @Override
     public Object deserialize(JsonParser parser, DeserializationContext context) {
-      return bind(read(parser), context);
+      JsonParser from =
+          onViolation == OnViolation.REPORT
+              ? parser
+              : new ValidatingParser(parser, type, onViolation);
+      return bind(read(from), context);
     }
 
     @Override
     public Object getNullValue(DeserializationContext context) {
       // Some of the classes can stand for a null. For the others it means what it always does.
       try {
-        return binder.read(null, type);
+        return (onViolation == OnViolation.REPORT ? binder : binder.checkOnRead(true))
+            .read(null, type);
       } catch (JsonException e) {
         return null;
       }

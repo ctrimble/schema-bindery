@@ -12,9 +12,11 @@ import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
 import com.xiantrimble.schemabindery.generator.Style;
+import com.xiantrimble.schemabindery.jackson3.SchemaModule;
 import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.MisfitException;
+import com.xiantrimble.schemabindery.runtime.OnViolation;
 import com.xiantrimble.schemabindery.runtime.SchemaCatalog;
 import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
 import com.xiantrimble.schemabindery.validation.MatchesSchema;
@@ -29,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.regex.Matcher;
@@ -36,6 +39,8 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Takes every schema of the official suite through the whole trip: classes are generated and
@@ -366,6 +371,52 @@ abstract class RoundTripSuite {
         });
     System.out.println(style + ", read and written through frameworks: " + count);
     assertEquals("", String.join("\n", wrong));
+  }
+
+  /** Checks the suite's values while Jackson 3 parses them, as strictly as after that. */
+  @Test
+  void checkingWhileParsingRefusesTheSame() {
+    JsonMapper after = mapper(new SchemaModule(Binder.create().checkOnRead(true)));
+    JsonMapper fast = mapper(new SchemaModule(OnViolation.FAIL_FAST));
+    JsonMapper atEnd = mapper(new SchemaModule(OnViolation.FAIL_AT_END));
+    List<String> wrong = new ArrayList<>();
+    int[] count = new int[2];
+    packages.forEach(
+        (c, name) -> {
+          Class<?> type = root(name);
+          for (Suite.Instance i : c.instances()) {
+            String json = Json.write(i.data());
+            Object expected = result(after, json, type);
+            count[expected instanceof Set ? 1 : 0]++;
+            if (!Objects.equals(expected, result(atEnd, json, type))) {
+              wrong.add(c + " / " + i.description() + " gave " + result(atEnd, json, type));
+            }
+            Object first = result(fast, json, type);
+            if (expected instanceof Set<?> all
+                ? !(first instanceof Set<?> one) || one.size() != 1 && !all.isEmpty()
+                : !Objects.equals(expected, first)) {
+              wrong.add(c + " / " + i.description() + " gave " + first + " at once");
+            }
+          }
+        });
+    System.out.println(
+        style + ", checked while parsing: " + count[0] + " read, " + count[1] + " refused");
+    assertEquals("", String.join("\n", wrong));
+  }
+
+  private static JsonMapper mapper(SchemaModule module) {
+    return JsonMapper.builder().addModule(module).build();
+  }
+
+  /** The object, or the set of broken rules. The set is empty if it is of the wrong kind. */
+  private static Object result(JsonMapper mapper, String json, Class<?> type) {
+    try {
+      return mapper.readValue(json, type);
+    } catch (JacksonException e) {
+      return e.getCause() instanceof SchemaViolationException broken
+          ? Set.copyOf(broken.violations())
+          : Set.of();
+    }
   }
 
   /**

@@ -220,6 +220,49 @@ own nulls are written even where Gson leaves out others.
 An application needs the `annotations`, `runtime` and `jackson2`, `jackson3`, `gson` or `jsonb` jars. The
 last one brings the others along. It never needs the generator.
 
+### Check while parsing
+
+With Jackson 3, a validator can sit between the parser and whatever reads from it. Every token goes
+through as it is, and a broken rule makes the parser fail. For generated classes it is a setting of the
+module, wherever their objects are in the JSON:
+
+```java
+JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule(OnViolation.FAIL_FAST)).build();
+```
+
+| `OnViolation` | What happens when a rule is broken |
+|---|---|
+| `FAIL_FAST` | Reading stops at the first rule that is certainly broken. |
+| `FAIL_AT_END` | Everything is read, and the last token fails with the full list. |
+| `REPORT` | Nothing fails. The list is there to ask for. This is the module's default, where the list comes from `Binder.validate`. |
+
+For anything else, such as a class of your own, a `JsonNode` or a loop over the tokens, put the parser in
+between yourself:
+
+```java
+try (var parser = new ValidatingParser(mapper.createParser(file), Order.class, OnViolation.FAIL_AT_END)) {
+  MyOrder order = mapper.readValue(parser, MyOrder.class);
+} catch (StreamReadException e) {
+  if (e.getCause() instanceof SchemaViolationException broken) {
+    broken.violations().forEach(System.out::println);
+  }
+}
+```
+
+`parser.violations()` has the list at any time. That helps if your class refuses a value before the end
+is reached. Another constructor takes a `Validator` and any schema of a `SchemaStore`. In a file with one
+value on each line, each is checked, and reading can go on after a broken one.
+
+What to know:
+
+- The check doesn't keep the document. With most schemas a long one takes no more memory than a short
+  one. [The design](docs/DESIGN.md#checking-while-parsing) lists the rules that have to keep something. A
+  generated class still gets its whole JSON in memory before it is bound.
+- A rule about a whole object or array, such as `required` or `oneOf`, is only certain at its end.
+- A `null` where the object of a generated class belongs never reaches the module. Jackson makes it a
+  `null` in Java. `ValidatingParser` does check it.
+- The same key twice in an object is always refused, also with `REPORT`.
+
 ### With JSON-B
 
 Generate the classes with `<jsonb>true</jsonb>`, and register the adapter's two halves:
@@ -312,7 +355,7 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 |---|---|
 | `annotations` | One annotation per keyword, and those that line members up with JSON. |
 | `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
-| `jackson2`, `jackson3` | A `SchemaModule` each. |
+| `jackson2`, `jackson3` | A `SchemaModule` each. `jackson3` has the `ValidatingParser` too. |
 | `gson` | A `SchemaAdapterFactory`. |
 | `jsonb` | A `SchemaDeserializer` and a `SchemaSerializer`. |
 | `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with the `validation` setting. |
