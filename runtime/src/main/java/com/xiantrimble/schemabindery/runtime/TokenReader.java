@@ -1,0 +1,89 @@
+package com.xiantrimble.schemabindery.runtime;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * JSON that a parser gives token by token, for {@link Binder#readTokens}.
+ *
+ * <p>An adapter for a JSON library puts one of these around the library's parser.
+ */
+public interface TokenReader {
+  /** What the parser is at. */
+  enum Token {
+    START_OBJECT,
+    /** The name of a property. */
+    NAME,
+    END_OBJECT,
+    START_ARRAY,
+    END_ARRAY,
+    STRING,
+    NUMBER,
+    TRUE,
+    FALSE,
+    NULL,
+    /** A Java value that isn't one of JSON's, for a converter. Parsers don't give this. */
+    OTHER
+  }
+
+  /** The token that the parser is at. */
+  Token token();
+
+  /** Goes on to the next token. There always is one, as nobody goes past the end of a value. */
+  Token next();
+
+  /** The name, at a {@link Token#NAME}. */
+  String name();
+
+  /** The text, at a {@link Token#STRING}. */
+  String text();
+
+  /** The number with all its digits, at a {@link Token#NUMBER}. */
+  BigDecimal number();
+
+  /** An error at this place, of the kind that the library has for bad JSON. */
+  RuntimeException error(String message);
+
+  /**
+   * Reads the value that starts here as plain Java values, and stops at its last token.
+   *
+   * @return a map, a list, a {@code String}, a {@code BigDecimal}, a {@code Boolean} or {@code null}
+   */
+  default Object value() {
+    return switch (token()) {
+      case START_OBJECT -> {
+        Map<String, Object> out = new LinkedHashMap<>();
+        while (next() != Token.END_OBJECT) {
+          String name = name();
+          if (out.containsKey(name)) {
+            throw twice(name);
+          }
+          next();
+          out.put(name, value());
+        }
+        yield out;
+      }
+      case START_ARRAY -> {
+        List<Object> out = new ArrayList<>();
+        while (next() != Token.END_ARRAY) {
+          out.add(value());
+        }
+        yield out;
+      }
+      case STRING -> text();
+      case NUMBER -> number();
+      case TRUE -> Boolean.TRUE;
+      case FALSE -> Boolean.FALSE;
+      case NULL -> null;
+      default -> throw error("Unexpected " + token());
+    };
+  }
+
+  /** The error for an object that has a key twice. Nobody can say which of the two counts. */
+  default RuntimeException twice(String name) {
+    return error("The key \"" + name + "\" is there twice");
+  }
+}

@@ -64,10 +64,12 @@ settings and the generator, and the files it wrote with their hashes. The same h
 nothing to do. The record also says which files to remove when a schema, or a whole execution, is gone.
 Only files that are in a record and start with the generator's comment are ever removed.
 
-The hard binding logic is written once, in `runtime`, and works on plain Java
-values (`Map`, `List`, `String`, `BigDecimal`, `Boolean`, `null`). An adapter
-only turns the framework's stream into those values and back. That is what keeps
-four frameworks behaving the same.
+The hard binding logic is written once, in `runtime`. To read, it goes by tokens:
+an adapter puts a small `TokenReader` around the framework's parser, as the one for
+Jackson 3 does. The adapters for Jackson 2, Gson and JSON-B still turn the JSON into
+plain Java values first (`Map`, `List`, `String`, `BigDecimal`, `Boolean`, `null`),
+and the binder gets the tokens of those. It writes to such values, which each
+adapter passes on. That is what keeps four frameworks behaving the same.
 
 The generated classes also carry Jackson's own annotations for everything
 it can express (`@JsonProperty`, `@JsonAnySetter`, `@JsonValue`, ...). So simple
@@ -482,10 +484,11 @@ Where the specifications leave room, this project does the following:
 
 ## 11. Costs to know about
 
-- Adapters read a value into memory before binding it, because `oneOf` and
-  `if` can't be decided from the first token. Very large documents pay for that. Checking while parsing
-  doesn't change it: the check needs no memory for the document, but the binder does.
-- Checking while parsing takes longer than checking a value that is in memory anyway.
+- A value with a `oneOf` or `anyOf` is read into memory before it is bound, because the option can't be
+  told from the first token. So is what has no Java type, and what doesn't fit its type and is kept.
+  With Jackson 2, Gson and JSON-B it is the whole document for now.
+- Checking while parsing takes a little longer than checking a value that is in memory anyway. It makes
+  up for that in long documents.
 - The rules are checked by a validator of our own in `runtime`, with no
   dependencies.
 - `pattern` runs on Java's regular expressions, translated from the ECMAScript ones that the
