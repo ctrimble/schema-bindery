@@ -142,7 +142,9 @@ the whole document: its address and its version. Inside it:
 - **A type written in place**, such as an enum on one property or the options of a `oneOf`, is inside
   the class it was written in: `OrderSchema.Order.Status`.
 - **Names**: two documents can define the same name, since each has a class of its own. A definition
-  named like the root gets `Definition` added.
+  named like the root gets `Definition` added. A type written in place can't have the name of a class
+  around it, so it gets the name of the class it is in put in front, or else `Type` added: an enum on
+  the property `$schema` in `schema.json` gives `SchemaSchema.Schema.SchemaType`.
 
 **Every type leads back to its schema.** The outer class names the document, and `@JsonSchema(at)` on
 each type inside gives the place in it. A test follows that for every type of the official suite. Some
