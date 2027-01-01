@@ -3,6 +3,7 @@ package com.xiantrimble.schemabindery.site;
 import com.google.gson.Gson;
 import com.xiantrimble.schemabindery.annotation.Catalog;
 import com.xiantrimble.schemabindery.gson.SchemaAdapterFactory;
+import com.xiantrimble.schemabindery.jsonb.SchemaDeserializer;
 import com.xiantrimble.schemabindery.runtime.Json;
 import java.io.File;
 import java.io.IOException;
@@ -42,6 +43,16 @@ public final class Projects {
     // Without Jackson, as in a project that only has Gson.
     String gson =
         Examples.classPath(Catalog.class, Json.class, SchemaAdapterFactory.class, Gson.class);
+    Path guestsOfJsonb = site.resolve("projects/jsonb/target/classes");
+    String jsonb =
+        Examples.classPath(
+            Catalog.class,
+            Json.class,
+            SchemaDeserializer.class,
+            jakarta.json.bind.Jsonb.class,
+            jakarta.json.spi.JsonProvider.class,
+            org.eclipse.yasson.JsonBindingProvider.class,
+            org.eclipse.parsson.JsonProviderImpl.class);
     Path orders = site.resolve("projects/orders/target");
     Path people = site.resolve("projects/people/target");
     String linked = people.resolve("classes") + File.pathSeparator + Examples.classPath();
@@ -51,7 +62,9 @@ public final class Projects {
             "orders", run(orders.resolve("classes"), linked, "com.example.orders.App"),
             "shop", run(shop.resolve("target/classes"), Examples.classPath(), "com.example.App"),
             "gson", run(guests, gson, "com.example.App"),
-            "withoutFactory", run(guests, gson, "com.example.WithoutFactory")));
+            "withoutFactory", run(guests, gson, "com.example.WithoutFactory"),
+            "jsonb", run(guestsOfJsonb, jsonb, "com.example.App"),
+            "withoutAdapter", run(guestsOfJsonb, jsonb, "com.example.WithoutAdapter")));
     out.put(
         "generated",
         Map.of(
