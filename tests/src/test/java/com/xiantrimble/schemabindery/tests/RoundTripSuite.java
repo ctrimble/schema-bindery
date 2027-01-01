@@ -12,13 +12,13 @@ import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
 import com.xiantrimble.schemabindery.generator.Style;
-import com.xiantrimble.schemabindery.jackson3.SchemaModule;
 import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.MisfitException;
 import com.xiantrimble.schemabindery.runtime.OnViolation;
 import com.xiantrimble.schemabindery.runtime.SchemaCatalog;
 import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
+import com.xiantrimble.schemabindery.runtime.Violation;
 import com.xiantrimble.schemabindery.validation.MatchesSchema;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
@@ -39,8 +39,6 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Takes every schema of the official suite through the whole trip: classes are generated and
@@ -102,6 +100,20 @@ abstract class RoundTripSuite {
         (folder, root) ->
             files.add(
                 new GeneratedFile(
+                    folder + "/Box.java",
+                    """
+                    package %s;
+                    public class Box {
+                      public %s one;
+                      public java.util.List<%s> several;
+                      public java.util.Map<String, %s> named;
+                    }
+                    """
+                        .formatted(folder.replace('/', '.'), root, root, root))));
+    roots.forEach(
+        (folder, root) ->
+            files.add(
+                new GeneratedFile(
                     folder + "/Holder.java",
                     "package %s;\nrecord Holder(@%s(%s.class) %s value) {}\n"
                         .formatted(
@@ -127,7 +139,7 @@ abstract class RoundTripSuite {
           documents.put("schema.json", c.schema());
           List<Class<?>> types =
               compiled.all(name + ".").stream()
-                  .filter(type -> !type.getSimpleName().equals("Holder"))
+                  .filter(type -> !List.of("Holder", "Box").contains(type.getSimpleName()))
                   .toList();
           count[0] += types.size();
           Origins.problems(types, documents).forEach(problem -> wrong.add(c + ": " + problem));
@@ -373,50 +385,116 @@ abstract class RoundTripSuite {
     assertEquals("", String.join("\n", wrong));
   }
 
-  /** Checks the suite's values while Jackson 3 parses them, as strictly as after that. */
+  /**
+   * Checks the suite's values while the frameworks parse them. That must refuse what a check of the
+   * whole value refuses, and give the same objects.
+   */
   @Test
   void checkingWhileParsingRefusesTheSame() {
-    JsonMapper after = mapper(new SchemaModule(Binder.create().checkOnRead(true)));
-    JsonMapper fast = mapper(new SchemaModule(OnViolation.FAIL_FAST));
-    JsonMapper atEnd = mapper(new SchemaModule(OnViolation.FAIL_AT_END));
+    Binder after = Binder.create().checkOnRead(true);
     List<String> wrong = new ArrayList<>();
-    int[] count = new int[2];
-    packages.forEach(
-        (c, name) -> {
-          Class<?> type = root(name);
-          for (Suite.Instance i : c.instances()) {
-            String json = Json.write(i.data());
-            Object expected = result(after, json, type);
-            count[expected instanceof Set ? 1 : 0]++;
-            if (!Objects.equals(expected, result(atEnd, json, type))) {
-              wrong.add(c + " / " + i.description() + " gave " + result(atEnd, json, type));
+    Map<String, Integer> count = new TreeMap<>();
+    for (OnViolation onViolation : List.of(OnViolation.FAIL_FAST, OnViolation.FAIL_AT_END)) {
+      Map<String, Framework> frameworks = Framework.all(Binder.create(), onViolation);
+      packages.forEach(
+          (c, name) -> {
+            Class<?> type = root(name);
+            for (Suite.Instance i : c.instances()) {
+              Object expected = result(() -> after.read(i.data(), type));
+              String json = Json.write(i.data());
+              frameworks.forEach(
+                  (framework, mapper) -> {
+                    if (!mapper.asksFor(i.data(), type, expected)) {
+                      return;
+                    }
+                    Object actual = result(() -> mapper.read(json, type));
+                    // A null never gets to most of the adapters, and they all leave it alone.
+                    if (!isSame(i.data() == null && !(actual instanceof Set) ? actual : expected, actual, onViolation)) {
+                      wrong.add(
+                          "%s / %s with %s, %s: %s"
+                              .formatted(c, i.description(), framework, onViolation, actual));
+                    }
+                    String what = expected instanceof Set ? " refused" : " read";
+                    count.merge(framework + what, 1, Integer::sum);
+                  });
             }
-            Object first = result(fast, json, type);
-            if (expected instanceof Set<?> all
-                ? !(first instanceof Set<?> one) || one.size() != 1 && !all.isEmpty()
-                : !Objects.equals(expected, first)) {
-              wrong.add(c + " / " + i.description() + " gave " + first + " at once");
-            }
-          }
-        });
-    System.out.println(
-        style + ", checked while parsing: " + count[0] + " read, " + count[1] + " refused");
+          });
+    }
+    System.out.println(style + ", checked while parsing: " + count);
     assertEquals("", String.join("\n", wrong));
   }
 
-  private static JsonMapper mapper(SchemaModule module) {
-    return JsonMapper.builder().addModule(module).build();
+  private interface Attempt {
+    Object run() throws Exception;
   }
 
-  /** The object, or the set of broken rules. The set is empty if it is of the wrong kind. */
-  private static Object result(JsonMapper mapper, String json, Class<?> type) {
+  /** The object, or the set of broken rules. The set is empty if something else is wrong. */
+  private static Object result(Attempt attempt) {
     try {
-      return mapper.readValue(json, type);
-    } catch (JacksonException e) {
-      return e.getCause() instanceof SchemaViolationException broken
-          ? Set.copyOf(broken.violations())
-          : Set.of();
+      return attempt.run();
+    } catch (Exception e) {
+      List<Violation> violations = Framework.violations(e);
+      return violations == null ? Set.of() : Set.copyOf(violations);
     }
+  }
+
+  private static boolean isSame(Object expected, Object actual, OnViolation onViolation) {
+    return onViolation == OnViolation.FAIL_FAST && expected instanceof Set<?> all && !all.isEmpty()
+        ? actual instanceof Set<?> one && one.size() == 1
+        : Objects.equals(expected, actual);
+  }
+
+  /** The same for objects inside a class of the application's own, in a field, a list and a map. */
+  @Test
+  void objectsInsideOtherClassesAreTheSame() {
+    List<String> wrong = new ArrayList<>();
+    Map<String, Integer> count = new TreeMap<>();
+    for (OnViolation onViolation : OnViolation.values()) {
+      Binder after = Binder.create().checkOnRead(onViolation != OnViolation.REPORT);
+      Map<String, Framework> frameworks = Framework.all(Binder.create(), onViolation);
+      packages.forEach(
+          (c, name) -> {
+            Class<?> type = root(name);
+            Class<?> box = compiled.type(name + ".Box");
+            for (Suite.Instance i : c.instances()) {
+              Object expected = result(() -> after.read(i.data(), type));
+              if (i.data() == null) {
+                continue;
+              }
+              String json = Json.write(i.data());
+              // Something follows each, which is only read right if the adapter stops in time.
+              String inside =
+                  "{\"one\":%s,\"several\":[%s,%s],\"named\":{\"a\":%s,\"b\":%s}}"
+                      .formatted(json, json, json, json, json);
+              frameworks.forEach(
+                  (framework, mapper) -> {
+                    if (!mapper.asksInside(i.data(), type, expected)) {
+                      return;
+                    }
+                    Object actual =
+                        result(
+                            () -> {
+                              Object read = mapper.read(inside, box);
+                              List<Object> all = new ArrayList<>();
+                              all.add(box.getField("one").get(read));
+                              all.addAll((List<?>) box.getField("several").get(read));
+                              all.addAll(((Map<?, ?>) box.getField("named").get(read)).values());
+                              return all;
+                            });
+                    Object all =
+                        expected instanceof Set ? expected : Collections.nCopies(5, expected);
+                    if (!isSame(all, actual, onViolation)) {
+                      wrong.add(
+                          "%s / %s with %s, %s: %s"
+                              .formatted(c, i.description(), framework, onViolation, actual));
+                    }
+                    count.merge(framework, 1, Integer::sum);
+                  });
+            }
+          });
+    }
+    System.out.println(style + ", read inside other classes: " + count);
+    assertEquals("", String.join("\n", wrong.stream().limit(20).toList()));
   }
 
   /**

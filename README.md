@@ -222,7 +222,7 @@ last one brings the others along. It never needs the generator.
 
 ### Check while parsing
 
-With Jackson 3, a validator can sit between the parser and whatever reads from it. Every token goes
+With Jackson 2 and 3, a validator can sit between the parser and whatever reads from it. Every token goes
 through as it is, and a broken rule makes the parser fail. For generated classes it is a setting of the
 module, wherever their objects are in the JSON:
 
@@ -249,6 +249,10 @@ try (var parser = new ValidatingParser(mapper.createParser(file), Order.class, O
 }
 ```
 
+That is Jackson 3. In Jackson 2 the parser's exception is a `JsonParseException`. If it comes up inside a
+list or an object, the mapper puts a `JsonMappingException` around it, and the list of broken rules is one
+cause further down. Around an object of a generated class it is always the cause itself.
+
 `parser.violations()` has the list at any time. That helps if your class refuses a value before the end
 is reached. Another constructor takes a `Validator` and any schema of a `SchemaStore`. In a file with one
 value on each line, each is checked, and reading can go on after a broken one.
@@ -257,7 +261,7 @@ What to know:
 
 - The check doesn't keep the document. With most schemas a long one takes no more memory than a short
   one. [The design](docs/DESIGN.md#checking-while-parsing) lists the rules that have to keep something.
-- With Jackson 3, objects of generated classes are made while the JSON is parsed too. Only a few values
+- Objects of generated classes are made while the JSON is parsed too. Only a few values
   are read as a whole first: one with a `oneOf` or `anyOf`, to pick its class, and what has no Java type
   of its own or doesn't fit it. `checkOnRead(true)` still puts the whole document in memory.
   `FAIL_AT_END` gives the same list without that.
@@ -358,7 +362,7 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 |---|---|
 | `annotations` | One annotation per keyword, and those that line members up with JSON. |
 | `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
-| `jackson2`, `jackson3` | A `SchemaModule` each. `jackson3` has the `ValidatingParser` too. |
+| `jackson2`, `jackson3` | A `SchemaModule` and a `ValidatingParser` each. |
 | `gson` | A `SchemaAdapterFactory`. |
 | `jsonb` | A `SchemaDeserializer` and a `SchemaSerializer`. |
 | `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with the `validation` setting. |

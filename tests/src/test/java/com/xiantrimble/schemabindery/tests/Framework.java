@@ -7,10 +7,14 @@ import com.xiantrimble.schemabindery.gson.SchemaAdapterFactory;
 import com.xiantrimble.schemabindery.jsonb.SchemaDeserializer;
 import com.xiantrimble.schemabindery.jsonb.SchemaSerializer;
 import com.xiantrimble.schemabindery.runtime.Binder;
+import com.xiantrimble.schemabindery.runtime.OnViolation;
+import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
+import com.xiantrimble.schemabindery.runtime.Violation;
 import jakarta.json.bind.Jsonb;
 import jakarta.json.bind.JsonbBuilder;
 import jakarta.json.bind.JsonbConfig;
 import jakarta.json.spi.JsonProvider;
+import java.util.List;
 import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -25,15 +29,31 @@ interface Framework {
     return true;
   }
 
+  /** Whether it has the adapter read this value as a member of another class. */
+  default boolean asksInside(Object json, Class<?> type, Object value) {
+    return asksFor(json, type, value);
+  }
+
   /** Each supported framework with the project's adapter for it. */
   static Map<String, Framework> all(Binder binder) {
+    return all(binder, OnViolation.REPORT);
+  }
+
+  /** The same, with what to do about broken rules while the JSON is parsed. */
+  static Map<String, Framework> all(Binder binder, OnViolation onViolation) {
     ObjectMapper two =
         new ObjectMapper()
-            .registerModule(new com.xiantrimble.schemabindery.jackson2.SchemaModule(binder));
+            .registerModule(
+                new com.xiantrimble.schemabindery.jackson2.SchemaModule(binder, onViolation));
     JsonMapper three =
         JsonMapper.builder()
-            .addModule(new com.xiantrimble.schemabindery.jackson3.SchemaModule(binder))
+            .addModule(new com.xiantrimble.schemabindery.jackson3.SchemaModule(binder, onViolation))
             .build();
+    if (onViolation != OnViolation.REPORT) {
+      return Map.of(
+          "Jackson 2", of(two::readValue, two::writeValueAsString),
+          "Jackson 3", of(three::readValue, three::writeValueAsString));
+    }
     Gson gson =
         new GsonBuilder().registerTypeAdapterFactory(new SchemaAdapterFactory(binder)).create();
     Jsonb yasson = yasson(binder);
@@ -76,6 +96,16 @@ interface Framework {
                 .withDeserializers(new SchemaDeserializer(binder))
                 .withSerializers(new SchemaSerializer(binder)))
         .build();
+  }
+
+  /** The broken rules that an exception is about, or null if it is about something else. */
+  static List<Violation> violations(Throwable e) {
+    for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+      if (cause instanceof SchemaViolationException broken) {
+        return broken.violations();
+      }
+    }
+    return null;
   }
 
   /** How a framework reads. */
