@@ -4,6 +4,7 @@ import com.xiantrimble.schemabindery.annotation.Draft;
 import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
 import com.xiantrimble.schemabindery.runtime.SchemaStore.Resource;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -353,7 +354,7 @@ public final class Validator {
         checks.add(
             (value, at, run, seen) ->
                 !(value instanceof Number number)
-                    || Json.decimal(number).remainder(divisor).signum() == 0
+                    || isMultiple(Json.decimal(number), divisor)
                     || fail(run, at, "multipleOf", "isn't a multiple of " + divisor));
       }
       bound("minimum", "exclusiveMinimum", 1);
@@ -772,6 +773,25 @@ public final class Validator {
     BigDecimal decimal = Json.decimal(number);
     return decimal.scale() <= 0
         || wholeDecimals && decimal.stripTrailingZeros().scale() <= 0;
+  }
+
+  /** Whether a number is a multiple of another, in little time for any exponent. */
+  static boolean isMultiple(BigDecimal number, BigDecimal divisor) {
+    long shift = (long) divisor.scale() - number.scale();
+    if (Math.abs(shift) < 100) {
+      return number.remainder(divisor).signum() == 0;
+    }
+    // Written out, 1e1000000000 would have a billion digits. What is left over can do without them.
+    BigInteger digits = number.unscaledValue();
+    BigInteger by = divisor.unscaledValue().abs();
+    if (shift > 0) {
+      BigInteger power = BigInteger.TEN.modPow(BigInteger.valueOf(shift), by);
+      return digits.multiply(power).mod(by).signum() == 0;
+    }
+    // The divisor's zeros have to be among the number's digits.
+    return digits.signum() == 0
+        || -shift < number.precision()
+            && digits.mod(by.multiply(BigInteger.TEN.pow((int) -shift))).signum() == 0;
   }
 
   /** A JSON type with its article. */
