@@ -2,10 +2,9 @@ package com.xiantrimble.schemabindery.jackson3;
 
 import com.xiantrimble.schemabindery.runtime.JsonException;
 import com.xiantrimble.schemabindery.runtime.OnViolation;
-import com.xiantrimble.schemabindery.runtime.SchemaCatalog;
 import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
-import com.xiantrimble.schemabindery.runtime.TokenValidator;
+import com.xiantrimble.schemabindery.runtime.StreamValidator;
 import com.xiantrimble.schemabindery.runtime.Validator;
 import com.xiantrimble.schemabindery.runtime.Violation;
 import java.math.BigDecimal;
@@ -43,24 +42,11 @@ import tools.jackson.core.util.JsonParserDelegate;
  * OnViolation#FAIL_AT_END} has no end to fail at.
  */
 public final class ValidatingParser extends JsonParserDelegate {
-  private final Validator validator;
-  private final SchemaStore.Location schema;
-  private final OnViolation onViolation;
+  private final StreamValidator check;
   private final Supplier<Object> value = this::value;
-
-  private TokenValidator check;
-
-  /** How many objects and arrays of the checked value are open. */
-  private int open;
-
-  /** The rest of the value goes unchecked, since the parser has failed. */
-  private boolean failed;
 
   /** The value failed with its first token, so nobody knows that they are inside of it. */
   private boolean skips;
-
-  /** The other parser has left the object or array that it was in at the start. */
-  private boolean outside;
 
   /**
    * Checks by the schema that a class was generated from.
@@ -69,11 +55,7 @@ public final class ValidatingParser extends JsonParserDelegate {
    * @param generated the class with the schema. What is read can become something else.
    */
   public ValidatingParser(JsonParser parser, Class<?> generated, OnViolation onViolation) {
-    this(
-        parser,
-        SchemaCatalog.containing(generated).validator(),
-        SchemaCatalog.containing(generated).location(generated),
-        onViolation);
+    this(parser, new StreamValidator(generated, onViolation));
   }
 
   /** Checks by any schema of a store. */
@@ -82,10 +64,12 @@ public final class ValidatingParser extends JsonParserDelegate {
       Validator validator,
       SchemaStore.Location schema,
       OnViolation onViolation) {
+    this(parser, new StreamValidator(validator, schema, onViolation));
+  }
+
+  private ValidatingParser(JsonParser parser, StreamValidator check) {
     super(parser);
-    this.validator = validator;
-    this.schema = schema;
-    this.onViolation = onViolation;
+    this.check = check;
     JsonToken current = parser.currentToken();
     if (current != null && !current.isStructEnd()) {
       see(current);
@@ -94,52 +78,30 @@ public final class ValidatingParser extends JsonParserDelegate {
 
   /** The rules that the value read last breaks, or the value being read has broken so far. */
   public List<Violation> violations() {
-    return check == null ? List.of() : check.violations();
+    return check.violations();
   }
 
   private JsonToken see(JsonToken token) {
-    if (token == null || token == JsonToken.NOT_AVAILABLE || outside) {
+    if (token == null || token == JsonToken.NOT_AVAILABLE) {
       return token;
     }
-    if (open == 0) {
-      if (token.isStructEnd()) {
-        outside = true;
+    try {
+      switch (token) {
+        case START_OBJECT -> check.startObject();
+        case END_OBJECT -> check.endObject();
+        case START_ARRAY -> check.startArray();
+        case END_ARRAY -> check.endArray();
+        case PROPERTY_NAME -> check.name(delegate.currentName());
+        default -> check.value(value);
       }
-      if (token.isStructEnd() || token == JsonToken.PROPERTY_NAME) {
-        return token;
-      }
-      check = validator.tokens(schema, onViolation);
-      failed = false;
-    }
-    if (token.isStructStart()) {
-      open++;
-    } else if (token.isStructEnd()) {
-      open--;
-    }
-    if (!failed) {
-      try {
-        pass(token);
-      } catch (JsonException e) {
-        failed = true;
-        skips = open == 1 && token.isStructStart();
-        StreamReadException failure = new StreamReadException(this, e.getMessage(), e);
-        // Nobody gets to read the token that it failed at, not even by trying again.
-        delegate.clearCurrentToken();
-        throw failure;
-      }
+    } catch (JsonException e) {
+      skips = check.depth() == 1 && token.isStructStart();
+      StreamReadException failure = new StreamReadException(this, e.getMessage(), e);
+      // Nobody gets to read the token that it failed at, not even by trying again.
+      delegate.clearCurrentToken();
+      throw failure;
     }
     return token;
-  }
-
-  private void pass(JsonToken token) {
-    switch (token) {
-      case START_OBJECT -> check.startObject();
-      case END_OBJECT -> check.endObject();
-      case START_ARRAY -> check.startArray();
-      case END_ARRAY -> check.endArray();
-      case PROPERTY_NAME -> check.name(delegate.currentName());
-      default -> check.value(value);
-    }
   }
 
   private Object value() {
@@ -180,7 +142,7 @@ public final class ValidatingParser extends JsonParserDelegate {
     JsonToken token = delegate.nextToken();
     while (skips && token != null && token != JsonToken.NOT_AVAILABLE) {
       see(token);
-      skips = open > 0;
+      skips = check.depth() > 0;
       token = delegate.nextToken();
     }
     return see(token);

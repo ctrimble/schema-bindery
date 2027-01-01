@@ -139,7 +139,7 @@ public final class Binder {
    * {@code anyOf} to pick an option of, and what has no type of its own in Java or doesn't fit it.
    *
    * <p>The object is the same as {@link #read} makes. Afterwards the parser is at the value's last
-   * token, or anywhere in the value if this fails.
+   * token, also if the value doesn't fit. Only if the parser fails it stays where that was.
    *
    * @throws MisfitException if the JSON as a whole is of a kind that the class can't hold
    * @throws SchemaViolationException if it breaks the class's schema, and this binder checks that on
@@ -149,12 +149,49 @@ public final class Binder {
     return checkOnRead ? read(tokens.value(), type) : bind(new Source(tokens), type);
   }
 
-  private <T> T bind(Source from, Class<T> type) {
-    Object value = bind(from, type, new Spot(type));
-    if (value instanceof Misfit misfit) {
-      throw misfit.exception();
+  /**
+   * As {@link #readTokens(TokenReader, Class)}, and checks each token by the class's schema before it
+   * is used. What fails is the {@link TokenReader}, with the error that it makes of the {@link
+   * SchemaViolationException}. That comes before any other reason to refuse the value.
+   *
+   * @param onViolation with {@link OnViolation#REPORT} nothing is checked here, as {@link #validate}
+   *     lists what is wrong with the object
+   */
+  public <T> T readTokens(TokenReader tokens, Class<T> type, OnViolation onViolation) {
+    if (onViolation == OnViolation.REPORT) {
+      return readTokens(tokens, type);
     }
-    return type.cast(value);
+    SchemaCatalog catalog = SchemaCatalog.containing(type);
+    TokenValidator check = catalog.validator().tokens(catalog.location(type), onViolation);
+    return readTokens(new CheckedTokens(tokens, check), type);
+  }
+
+  private <T> T bind(Source from, Class<T> type) {
+    try {
+      Object value = bind(from, type, new Spot(type));
+      if (value instanceof Misfit misfit) {
+        throw misfit.exception();
+      }
+      return type.cast(value);
+    } catch (Refusal e) {
+      from.tokens.skipRest();
+      throw e.reason;
+    } catch (JsonException e) {
+      // What is wrong with the rest counts too, above all for who checks it.
+      from.tokens.skipRest();
+      throw e;
+    }
+  }
+
+  /** A converter failed. This tells it from a parser that did. */
+  private static final class Refusal extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+    final RuntimeException reason;
+
+    Refusal(RuntimeException reason) {
+      super(null, reason, false, false);
+      this.reason = reason;
+    }
   }
 
   /**
@@ -532,10 +569,13 @@ public final class Binder {
   }
 
   private Object convert(Source from, Type type) {
+    Object json = from.hold();
     try {
-      return converter.read(from.hold(), type);
+      return converter.read(json, type);
     } catch (MisfitException e) {
       return new Misfit(() -> e);
+    } catch (RuntimeException e) {
+      throw new Refusal(e);
     }
   }
 

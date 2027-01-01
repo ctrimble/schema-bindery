@@ -106,8 +106,15 @@ class TokenBindingTest {
     }
 
     @Override
-    public RuntimeException error(String message) {
-      return new IllegalArgumentException(message);
+    public void skipRest() {
+      while (!parser.streamReadContext().inRoot()) {
+        next();
+      }
+    }
+
+    @Override
+    public RuntimeException error(String message, Throwable cause) {
+      return new IllegalArgumentException(message, cause);
     }
   }
 
@@ -132,6 +139,35 @@ class TokenBindingTest {
     // The values with options, and the one that has no type but JSON, with what is in it.
     assertEquals(
         Json.parse("[[1,2],{\"n\":4,\"kind\":\"a\"},[6],{\"e\":[6]}]"), tokens.whole);
+  }
+
+  /** The check needs nothing from a library but its tokens, and fails with the library's error. */
+  @ParameterizedTest
+  @EnumSource
+  void anyTokensCanBeChecked(Style style) {
+    Class<?> type = type(style);
+    Binder binder = Binder.create();
+    String json = "{\"id\":1,\"lines\":[{\"sku\":\"a\"}],\"choice\":{\"n\":4,\"kind\":\"a\"}}";
+    String broken = "{\"id\":\"a\",\"lines\":[{\"sku\":\"a\"},{\"sku\":5}]}";
+    for (OnViolation each : OnViolation.values()) {
+      assertEquals(
+          binder.read(Json.parse(json), type),
+          binder.readTokens(new Recording(json), type, each));
+      if (each == OnViolation.REPORT) {
+        assertEquals(
+            2, binder.validate(binder.readTokens(new Recording(broken), type, each)).size());
+        continue;
+      }
+      Recording tokens = new Recording(broken);
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class, () -> binder.readTokens(tokens, type, each));
+      int found = ((SchemaViolationException) e.getCause()).violations().size();
+      assertEquals(each == OnViolation.FAIL_FAST ? 1 : 2, found);
+      assertEquals(
+          each == OnViolation.FAIL_FAST ? JsonToken.VALUE_STRING : JsonToken.END_OBJECT,
+          tokens.parser.currentToken());
+    }
   }
 
   @ParameterizedTest
