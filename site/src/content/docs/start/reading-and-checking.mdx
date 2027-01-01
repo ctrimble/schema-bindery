@@ -55,6 +55,10 @@ problems:
 Gson throws a `JsonParseException` or, on writing, a `JsonIOException`, with the same cause. JSON-B throws
 a `JsonbException`.
 
+`checkOnRead(true)` reads the whole document first, and then checks it. [Checking while
+parsing](../../start/checking-while-parsing/) can stop at the first broken rule, and doesn't need the document in
+memory.
+
 ## Without the module
 
 The classes carry Jackson's own annotations too, so simple ones work with a plain mapper. Then no

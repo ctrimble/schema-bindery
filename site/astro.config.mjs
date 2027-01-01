@@ -49,6 +49,7 @@ export default defineConfig({
             'start/using-the-classes',
             'start/how-types-are-picked',
             'start/reading-and-checking',
+            'start/checking-while-parsing',
             'start/jakarta-validation',
             'start/getting-schemas-back',
             'start/classes-and-records',

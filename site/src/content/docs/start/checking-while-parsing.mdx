@@ -1,0 +1,98 @@
+---
+title: Checking while parsing
+description: A validator between the JSON parser and your objects, for Jackson 2 and 3, Gson and JSON-B.
+tableOfContents: false
+---
+
+import { TabItem, Tabs } from '@astrojs/starlight/components';
+import ProjectFile from '../../../components/ProjectFile.astro';
+import ProjectOutput from '../../../components/ProjectOutput.astro';
+
+The validator can sit between the parser and the code that makes the objects. Each token is checked on its
+way through, and the parser fails when a rule is broken. So a long document with a mistake near the start
+is refused without reading the rest, and a good one doesn't have to be in memory to be checked.
+
+## One setting
+
+Give the module or adapter an `OnViolation`. It means the same for every framework:
+
+| `OnViolation` | What happens when a rule is broken |
+|---|---|
+| `FAIL_FAST` | Reading stops at the first rule that is certainly broken. |
+| `FAIL_AT_END` | Everything is read, and then it fails with the full list. |
+| `REPORT` | Nothing fails. This is what happens without the setting, and [`validate`](../../start/reading-and-checking/) has the list. |
+
+This shipment has two mistakes. A parcel weighs nothing, and another has no weight:
+
+<ProjectFile path="checking/src/main/resources/broken.json" />
+
+<Tabs syncKey="framework">
+  <TabItem label="Jackson 3">
+    <ProjectFile path="checking/src/main/java/com/example/WithJackson3.java" />
+  </TabItem>
+  <TabItem label="Jackson 2">
+    <ProjectFile path="checking/src/main/java/com/example/WithJackson2.java" />
+  </TabItem>
+  <TabItem label="Gson">
+    <ProjectFile path="checking/src/main/java/com/example/WithGson.java" />
+  </TabItem>
+  <TabItem label="JSON-B">
+    <ProjectFile path="checking/src/main/java/com/example/WithJsonb.java" />
+  </TabItem>
+</Tabs>
+
+All of them print the same:
+
+<ProjectOutput of="checking" />
+
+Objects of generated classes are checked wherever they are, also in a field or a list of a class of your
+own. The places in the list start at the generated object.
+
+## Classes of your own
+
+The check works without the generated objects too. Put the validating parser in between yourself, and read
+what you like from it: a class of your own, a tree, or one token after another. The generated class only
+says which schema to follow.
+
+<Tabs syncKey="framework">
+  <TabItem label="Jackson 3">
+    <ProjectFile path="checking/src/main/java/com/example/OwnWithJackson3.java" />
+  </TabItem>
+  <TabItem label="Jackson 2">
+    <ProjectFile path="checking/src/main/java/com/example/OwnWithJackson2.java" />
+  </TabItem>
+  <TabItem label="Gson">
+    <ProjectFile path="checking/src/main/java/com/example/OwnWithGson.java" />
+  </TabItem>
+  <TabItem label="JSON-B">
+    <ProjectFile path="checking/src/main/java/com/example/OwnWithJsonb.java" />
+  </TabItem>
+</Tabs>
+
+With `REPORT` the object is read as usual, and the parser has the list:
+
+<ProjectOutput of="checkingOwn" />
+
+With the other two settings the parser fails. The `SchemaViolationException` with the list is the cause of
+the library's own exception. A mapper may put another exception around that, so look through the causes.
+
+## What to know
+
+- **Your code can see values of an object that turns out to be broken.** Nothing is held back. A rule about a
+  whole object, such as `required` or `oneOf`, is only certain at its end.
+- **Some rules have to keep something.** `uniqueItems` keeps the items of its array, and an `enum` or `const`
+  with objects or arrays keeps the value it is compared to. Otherwise a long document takes no more memory to
+  check than a short one.
+- **A key that is there twice** in one object is refused with every setting.
+- **A `null`** in place of a generated object stays a `null` in Java, and the setting doesn't refuse it. The
+  validating parsers do check it.
+
+Two frameworks have limits of their own:
+
+- **Gson**: `ValidatingReader` reads the text itself. It can't go around another `JsonReader`, because Gson
+  reaches into the fields of its readers.
+- **JSON-B**: Johnzon reads the whole document before it asks for a generated object. The setting refuses the
+  same values there, but saves no parsing. With a `ValidatingParser` it stops as early as the others.
+
+The [repository](https://github.com/ctrimble/schema-bindery/blob/develop/docs/DESIGN.md#checking-while-parsing)
+describes how the validator works.
