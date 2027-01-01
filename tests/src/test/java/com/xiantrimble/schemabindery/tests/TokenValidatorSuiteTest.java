@@ -3,7 +3,6 @@ package com.xiantrimble.schemabindery.tests;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.xiantrimble.schemabindery.annotation.Draft;
-import com.xiantrimble.schemabindery.jackson3.ValidatingParser;
 import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.JsonException;
 import com.xiantrimble.schemabindery.runtime.OnViolation;
@@ -18,22 +17,19 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
-import tools.jackson.core.exc.StreamReadException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Checks the suite's values token by token. {@link Validator}, which has the whole value, must find
  * the same problems.
  */
 class TokenValidatorSuiteTest {
-  private static final JsonMapper MAPPER = JsonMapper.builder().build();
   private static final int SCHEMAS = Integer.getInteger("random.schemas", 20_000);
 
   /** A schema of the suite, ready to check with. */
@@ -51,37 +47,43 @@ class TokenValidatorSuiteTest {
   }
 
   @Test
-  void parsedValuesGetTheSuitesAnswers() {
+  void parsedValuesGetTheSuitesAnswers() throws Exception {
     List<String> wrong = new ArrayList<>();
+    Map<String, Parsing> parsers = Parsing.all();
     int count = 0;
     for (Ready schema : schemas()) {
       for (Suite.Instance i : schema.of.instances()) {
-        count++;
-        String label = schema.of + " / " + i.description();
         String json = Json.write(i.data());
         List<Violation> expected = schema.validator.validate(schema.schema, i.data());
-        // Report: the reader gets what it gets without the check, and the list is there.
-        try (ValidatingParser parser = parser(schema, json, OnViolation.REPORT)) {
-          JsonNode read = MAPPER.readTree(parser);
-          if (!read.equals(MAPPER.readTree(json))) {
-            wrong.add(label + " was read as " + read);
+        for (var entry : parsers.entrySet()) {
+          count++;
+          String label = schema.of + " / " + i.description() + " with " + entry.getKey();
+          Parsing parsing = entry.getValue();
+          // Report: the reader gets what it gets without the check, and the list is there.
+          try {
+            Parsing.Result result =
+                parsing.read(json, schema.validator, schema.schema, OnViolation.REPORT);
+            if (!Objects.equals(result.tree(), parsing.readPlain(json))) {
+              wrong.add(label + " was read as " + result.tree());
+            }
+            if (result.violations().isEmpty() != i.valid()) {
+              wrong.add(label + " got the wrong answer: " + result.violations());
+            }
+            if (!Set.copyOf(result.violations()).equals(Set.copyOf(expected))) {
+              wrong.add(label + " got " + result.violations() + " and not " + expected);
+            }
+          } catch (Exception e) {
+            wrong.add(label + " threw " + e);
           }
-          if (parser.violations().isEmpty() != i.valid()) {
-            wrong.add(label + " got the wrong answer: " + parser.violations());
+          Set<Violation> atEnd =
+              new HashSet<>(failure(parsing, schema, json, OnViolation.FAIL_AT_END));
+          if (!atEnd.equals(Set.copyOf(expected))) {
+            wrong.add(label + " failed at the end with " + atEnd + " and not " + expected);
           }
-          if (!Set.copyOf(parser.violations()).equals(Set.copyOf(expected))) {
-            wrong.add(label + " got " + parser.violations() + " and not " + expected);
+          List<Violation> first = failure(parsing, schema, json, OnViolation.FAIL_FAST);
+          if (first.size() != (i.valid() ? 0 : 1) || !places(expected).containsAll(places(first))) {
+            wrong.add(label + " failed fast with " + first + " and not one of " + expected);
           }
-        } catch (RuntimeException e) {
-          wrong.add(label + " threw " + e);
-        }
-        Set<Violation> atEnd = new HashSet<>(failure(schema, json, OnViolation.FAIL_AT_END));
-        if (!atEnd.equals(Set.copyOf(expected))) {
-          wrong.add(label + " failed at the end with " + atEnd + " and not " + expected);
-        }
-        List<Violation> first = failure(schema, json, OnViolation.FAIL_FAST);
-        if (first.size() != (i.valid() ? 0 : 1) || !places(expected).containsAll(places(first))) {
-          wrong.add(label + " failed fast with " + first + " and not one of " + expected);
         }
       }
     }
@@ -89,17 +91,17 @@ class TokenValidatorSuiteTest {
     assertEquals("", String.join("\n", wrong));
   }
 
-  private static ValidatingParser parser(Ready schema, String json, OnViolation onViolation) {
-    return new ValidatingParser(
-        MAPPER.createParser(json), schema.validator, schema.schema, onViolation);
-  }
-
-  private static List<Violation> failure(Ready schema, String json, OnViolation onViolation) {
-    try (ValidatingParser parser = parser(schema, json, onViolation)) {
-      MAPPER.readTree(parser);
+  private static List<Violation> failure(
+      Parsing parsing, Ready schema, String json, OnViolation onViolation) throws Exception {
+    try {
+      parsing.read(json, schema.validator, schema.schema, onViolation);
       return List.of();
-    } catch (StreamReadException e) {
-      return ((SchemaViolationException) e.getCause()).violations();
+    } catch (Exception e) {
+      List<Violation> violations = Framework.violations(e);
+      if (violations == null) {
+        throw e;
+      }
+      return violations;
     }
   }
 
