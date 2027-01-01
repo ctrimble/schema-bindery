@@ -34,7 +34,11 @@ public final class SchemaStore {
   private final Map<String, SchemaStore> uses;
   private final Map<String, Document> unindexed = new LinkedHashMap<>();
   private boolean unevaluated;
-  private boolean dynamic;
+  private volatile boolean dynamic;
+
+  /** Whether everything that was added is indexed. */
+  private volatile boolean indexed;
+
   private boolean draft4;
 
   /**
@@ -209,6 +213,7 @@ public final class SchemaStore {
     Document document = new Document(this, uri, root, assumedDraft, !named, false);
     documents.put(uri, document);
     unindexed.put(address(document), document);
+    indexed = false;
     return document;
   }
 
@@ -217,6 +222,7 @@ public final class SchemaStore {
     while (!unindexed.isEmpty()) {
       prepare(unindexed.keySet().iterator().next());
     }
+    indexed = true;
   }
 
   private void prepare(String address) {
@@ -376,9 +382,20 @@ public final class SchemaStore {
     return unevaluated || uses.values().stream().anyMatch(SchemaStore::usesUnevaluated);
   }
 
-  public synchronized boolean usesDynamicReferences() {
-    prepare();
-    return dynamic || uses.values().stream().anyMatch(SchemaStore::usesDynamicReferences);
+  public boolean usesDynamicReferences() {
+    // Asked for every object that is read, so without a lock.
+    if (!indexed) {
+      prepare();
+    }
+    if (dynamic) {
+      return true;
+    }
+    for (SchemaStore other : uses.values()) {
+      if (other.usesDynamicReferences()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Whether any of the schemas is in draft 4, where 1.0 isn't an integer. */

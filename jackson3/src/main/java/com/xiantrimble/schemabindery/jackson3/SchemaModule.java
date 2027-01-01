@@ -4,11 +4,11 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.JsonException;
 import com.xiantrimble.schemabindery.runtime.OnViolation;
+import com.xiantrimble.schemabindery.runtime.TokenReader;
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -130,11 +130,25 @@ public final class SchemaModule extends JacksonModule {
 
     @Override
     public Object deserialize(JsonParser parser, DeserializationContext context) {
-      JsonParser from =
-          onViolation == OnViolation.REPORT
-              ? parser
-              : new ValidatingParser(parser, type, onViolation);
-      return bind(read(from), context);
+      Tokens tokens =
+          new Tokens(
+              onViolation == OnViolation.REPORT
+                  ? parser
+                  : new ValidatingParser(parser, type, onViolation));
+      try {
+        return binder.readTokens(tokens, type);
+      } catch (JsonException e) {
+        // What is wrong with the rest counts too, above all for who checks it.
+        tokens.skipRest();
+        throw (DatabindException)
+            MismatchedInputException.from(parser, type, e.getMessage()).initCause(e);
+      } catch (JacksonException e) {
+        throw e;
+      } catch (RuntimeException e) {
+        // From a converter.
+        tokens.skipRest();
+        throw e;
+      }
     }
 
     @Override
@@ -153,58 +167,83 @@ public final class SchemaModule extends JacksonModule {
         JsonParser parser, DeserializationContext context, TypeDeserializer typed) {
       return deserialize(parser, context);
     }
-
-    private Object bind(Object json, DeserializationContext context) {
-      try {
-        return binder.read(json, type);
-      } catch (JsonException e) {
-        throw (DatabindException)
-            MismatchedInputException.from(context.getParser(), type, e.getMessage()).initCause(e);
-      }
-    }
   }
 
-  private static Object read(JsonParser parser) {
-    switch (parser.currentToken()) {
-      case START_OBJECT -> {
-        Map<String, Object> out = new LinkedHashMap<>();
-        while (parser.nextToken() != JsonToken.END_OBJECT) {
-          String name = parser.currentName();
-          parser.nextToken();
-          if (out.containsKey(name)) {
-            throw new StreamReadException(parser, "The key \"" + name + "\" is there twice");
-          }
-          out.put(name, read(parser));
-        }
-        return out;
+  /** Jackson's tokens for the binder. */
+  private static final class Tokens implements TokenReader {
+    private final JsonParser parser;
+    private Token token;
+
+    /** How many objects and arrays of the value are open. */
+    private int open;
+
+    Tokens(JsonParser parser) {
+      this.parser = parser;
+      at(parser.currentToken());
+    }
+
+    private Token at(JsonToken now) {
+      token =
+          switch (now) {
+            case START_OBJECT -> Token.START_OBJECT;
+            case PROPERTY_NAME -> Token.NAME;
+            case END_OBJECT -> Token.END_OBJECT;
+            case START_ARRAY -> Token.START_ARRAY;
+            case END_ARRAY -> Token.END_ARRAY;
+            case VALUE_STRING -> Token.STRING;
+            case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> Token.NUMBER;
+            case VALUE_TRUE -> Token.TRUE;
+            case VALUE_FALSE -> Token.FALSE;
+            case VALUE_NULL -> Token.NULL;
+            default -> throw error("Unexpected " + now);
+          };
+      if (now.isStructStart()) {
+        open++;
+      } else if (now.isStructEnd()) {
+        open--;
       }
-      case START_ARRAY -> {
-        List<Object> out = new ArrayList<>();
-        while (parser.nextToken() != JsonToken.END_ARRAY) {
-          out.add(read(parser));
-        }
-        return out;
+      return token;
+    }
+
+    void skipRest() {
+      while (open > 0) {
+        next();
       }
-      case VALUE_STRING -> {
-        return parser.getString();
-      }
-      case VALUE_NUMBER_INT -> {
-        return new BigDecimal(parser.getBigIntegerValue());
-      }
-      case VALUE_NUMBER_FLOAT -> {
+    }
+
+    @Override
+    public Token token() {
+      return token;
+    }
+
+    @Override
+    public Token next() {
+      return at(parser.nextToken());
+    }
+
+    @Override
+    public String name() {
+      return parser.currentName();
+    }
+
+    @Override
+    public String text() {
+      return parser.getString();
+    }
+
+    @Override
+    public BigDecimal number() {
+      if (parser.currentToken() == JsonToken.VALUE_NUMBER_FLOAT) {
         return parser.getDecimalValue();
       }
-      case VALUE_TRUE -> {
-        return Boolean.TRUE;
-      }
-      case VALUE_FALSE -> {
-        return Boolean.FALSE;
-      }
-      case VALUE_NULL -> {
-        return null;
-      }
-      default ->
-          throw new StreamReadException(parser, "Unexpected " + parser.currentToken());
+      return parser.getNumberType() == JsonParser.NumberType.BIG_INTEGER
+          ? new BigDecimal(parser.getBigIntegerValue())
+          : BigDecimal.valueOf(parser.getLongValue());
+    }
+
+    @Override
+    public RuntimeException error(String message) {
+      return new StreamReadException(parser, message);
     }
   }
 

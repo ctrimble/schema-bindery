@@ -256,8 +256,11 @@ value on each line, each is checked, and reading can go on after a broken one.
 What to know:
 
 - The check doesn't keep the document. With most schemas a long one takes no more memory than a short
-  one. [The design](docs/DESIGN.md#checking-while-parsing) lists the rules that have to keep something. A
-  generated class still gets its whole JSON in memory before it is bound.
+  one. [The design](docs/DESIGN.md#checking-while-parsing) lists the rules that have to keep something.
+- With Jackson 3, objects of generated classes are made while the JSON is parsed too. Only a few values
+  are read as a whole first: one with a `oneOf` or `anyOf`, to pick its class, and what has no Java type
+  of its own or doesn't fit it. `checkOnRead(true)` still puts the whole document in memory.
+  `FAIL_AT_END` gives the same list without that.
 - A rule about a whole object or array, such as `required` or `oneOf`, is only certain at its end.
 - A `null` where the object of a generated class belongs never reaches the module. Jackson makes it a
   `null` in Java. `ValidatingParser` does check it.

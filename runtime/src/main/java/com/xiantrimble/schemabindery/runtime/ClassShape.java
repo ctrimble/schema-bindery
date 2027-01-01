@@ -49,6 +49,10 @@ final class ClassShape {
 
   final Class<?> type;
   final Map<String, Member> properties = new LinkedHashMap<>();
+
+  /** The properties for which {@link #assumesNull} is true. */
+  final Map<String, Member> assumed = new LinkedHashMap<>();
+
   final Map<String, Member> presence = new HashMap<>();
   final Map<Pattern, Member> matching = new LinkedHashMap<>();
   final List<Member> positions;
@@ -80,6 +84,12 @@ final class ClassShape {
       }
     }
     positions = List.copyOf(byPosition.values());
+    properties.forEach(
+        (name, member) -> {
+          if (assumesNull(name, member)) {
+            assumed.put(name, member);
+          }
+        });
     try {
       constructor =
           type.isRecord()
@@ -149,12 +159,12 @@ final class ClassShape {
 
   /** Notes that the JSON has a property or position. */
   @SuppressWarnings("unchecked")
-  void markPresent(Object[] values, String name, Object value) {
+  void markPresent(Object[] values, String name, boolean isNull) {
     Member flag = presence.get(name);
     if (flag != null) {
       values[flag.index] = Boolean.TRUE;
     }
-    if (value == null && tracked.contains(name)) {
+    if (isNull && tracked.contains(name)) {
       if (values[nulls.index] == null) {
         values[nulls.index] = new LinkedHashSet<String>();
       }
@@ -169,6 +179,16 @@ final class ClassShape {
   /** The member for a position in a list, or {@code null}. */
   Member position(int position) {
     return position < positions.size() ? positions.get(position) : null;
+  }
+
+  /** The map for a property without a member of its own, or {@code null}. */
+  Member mapFor(String name) {
+    for (Map.Entry<Pattern, Member> each : matching.entrySet()) {
+      if (each.getKey().matcher(name).find()) {
+        return each.getValue();
+      }
+    }
+    return others;
   }
 
   /** The map that holds a property without a member of its own, or {@code null}. */
