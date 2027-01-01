@@ -7,6 +7,8 @@ interface Props {
   path: string;
   /** The text the part starts with. It goes up to the closing tag. */
   part?: string;
+  /** The name to show, if not the path in the project. */
+  title?: string;
   /** Texts that parts to mark start with. They go up to the closing tag. */
   mark?: string[];
 }
@@ -17,7 +19,7 @@ const files = import.meta.glob<string>(['../../projects/*/pom.xml', '../../proje
   eager: true,
 });
 
-const { path, part, mark = [] } = Astro.props;
+const { path, part, title = path.slice(path.indexOf('/') + 1), mark = [] } = Astro.props;
 const file = files[`../../projects/${path}`];
 if (!file) throw new Error(`There is no project file ${path}`);
 
@@ -41,6 +43,6 @@ const marked = mark.map((tag) => element(lines, tag)).map(([a, b]) => ({ range: 
 <Code
   code={lines.join('\n')}
   lang={path.slice(path.lastIndexOf('.') + 1)}
-  title={path.slice(path.indexOf('/') + 1)}
+  title={title}
   mark={marked}
 />

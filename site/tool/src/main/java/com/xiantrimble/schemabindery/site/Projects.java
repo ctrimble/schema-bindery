@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -41,14 +42,32 @@ public final class Projects {
     // Without Jackson, as in a project that only has Gson.
     String gson =
         Examples.classPath(Catalog.class, Json.class, SchemaAdapterFactory.class, Gson.class);
+    Path orders = site.resolve("projects/orders/target");
+    Path people = site.resolve("projects/people/target");
+    String linked = people.resolve("classes") + File.pathSeparator + Examples.classPath();
     out.put(
         "output",
         Map.of(
+            "orders", run(orders.resolve("classes"), linked, "com.example.orders.App"),
             "shop", run(shop.resolve("target/classes"), Examples.classPath(), "com.example.App"),
             "gson", run(guests, gson, "com.example.App"),
             "withoutFactory", run(guests, gson, "com.example.WithoutFactory")));
+    out.put(
+        "generated",
+        Map.of(
+            "person", generated(people, "com/example/people/PersonSchema.java"),
+            "order", generated(orders, "com/example/orders/OrderSchema.java"),
+            "courier", generated(orders, "com/example/orders/CourierSchema.java")));
     out.put("settings", settings(Path.of(args[1]).normalize()));
     Files.writeString(Path.of(args[2]).normalize(), Json.writePretty(out));
+  }
+
+  /** A file that the plugin generated, short and in full, as the examples have theirs. */
+  private static Object generated(Path target, String path) throws IOException {
+    String full =
+        Files.readString(target.resolve("generated-sources/schema-bindery").resolve(path));
+    return Map.of(
+        "path", path, "full", full.strip(), "short", Trim.trim(full, Set.of(), Set.of()));
   }
 
   private static String run(Path classes, String classPath, String program)

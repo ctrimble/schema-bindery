@@ -1,0 +1,77 @@
+---
+title: Several modules
+description: The schemas of one Maven module can refer to those of another, and use the classes that are there.
+tableOfContents: false
+---
+
+import ProjectClass from '../../../components/ProjectClass.astro';
+import ProjectFile from '../../../components/ProjectFile.astro';
+import ProjectOutput from '../../../components/ProjectOutput.astro';
+
+Here the module `people` has the schema of a person, and the module `orders` has an order with a customer.
+The customer is a person, so `orders` uses the class from `people` and gets no second one.
+
+## The first module
+
+`people` is a module like any other, with one setting more. `sharedInterfaces` is only needed [to build on
+its classes](#build-on-a-class).
+
+<ProjectFile path="people/src/main/json-schema/person.json" title="people/src/main/json-schema/person.json" />
+
+<ProjectFile path="people/pom.xml" part="<configuration>" title="people/pom.xml" />
+
+## The module that uses it
+
+`orders` has `people` as a dependency, and names the package of its classes under `uses`:
+
+<ProjectFile path="orders/pom.xml" part="<dependency>" title="orders/pom.xml" />
+
+<ProjectFile path="orders/pom.xml" part="<configuration>" title="orders/pom.xml" />
+
+Then its schemas can refer to `person.json`, as if it were in the same folder:
+
+<ProjectFile path="orders/src/main/json-schema/order.json" title="orders/src/main/json-schema/order.json" />
+
+The customer of the order is the `Person` of the other module:
+
+<ProjectClass of="order" />
+
+A `$ref` is the path in the other module's schema folder, or the `$id` of the document. `people` can be a
+module of the same build, or a jar from a repository. Its classes are all that is needed, because they
+hold their schemas.
+
+## Build on a class
+
+A courier is a person with a vehicle:
+
+<ProjectFile path="orders/src/main/json-schema/courier.json" title="orders/src/main/json-schema/courier.json" />
+
+`Courier` gets the members of a person. With `sharedInterfaces` in `people`, every document and definition
+there has an interface, such as `PersonLike`, and `Courier` has it too:
+
+<ProjectClass of="courier" />
+
+Without that setting `Courier` has the same members, but no type in common with `Person`. Both modules
+need the same `style` to share an interface. Other settings can differ.
+
+## Use both
+
+One mapper reads the classes of both modules, and a check goes through both:
+
+<ProjectFile path="orders/src/main/java/com/example/orders/App.java" title="orders/src/main/java/com/example/orders/App.java" />
+
+This prints:
+
+<ProjectOutput of="orders" />
+
+## Limits
+
+- **One direction:** two modules can't refer to each other. Put such schemas in one folder. The same goes
+  for two executions of `generate` in one module.
+- **`mvn compile` or later:** when one build has both modules, an earlier phase such as
+  `generate-sources` isn't enough. The classes of `people` have to be compiled first.
+- **Eclipse and IntelliJ:** linked modules haven't been tried there yet, only with Maven itself.
+
+The goal `generate-test` can use the classes of its own module in the same way.
+
+[The command line](../../reference/options/) has `--uses` and `--classpath` for this.

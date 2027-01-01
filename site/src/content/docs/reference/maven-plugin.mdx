@@ -45,6 +45,7 @@ three:
 <ProjectFile path="several/pom.xml" part="<executions>" />
 
 Two executions can't share a package, because each writes a `Schemas` class. The build stops if they do.
+Their schemas can't refer to each other either, except from those for tests.
 
 ## Classes for tests
 
@@ -72,8 +73,8 @@ is on. [Conflicting rules](../../reference/conflicting-rules/) has examples.
 
 ## Several modules
 
-The plugin can stand in a parent `pom.xml`. A module without the folder gets no classes. Modules can
-build side by side with `-T`.
+The plugin can stand in a parent `pom.xml`, under `pluginManagement` if each module has a package of its
+own. A module without the folder gets no classes. Modules can build side by side with `-T`.
 
-A schema can only refer to documents in the same execution's folder. So the classes of one module can't
-refer to those of another yet.
+The schemas of one module can refer to those of another and use its classes. [Several
+modules](../../reference/several-modules/) shows how.

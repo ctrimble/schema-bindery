@@ -23,6 +23,8 @@
     <module>projects/shop</module>
     <module>projects/gson</module>
     <module>projects/several</module>
+    <module>projects/people</module>
+    <module>projects/orders</module>
     <module>tool</module>
   </modules>
 </project>
