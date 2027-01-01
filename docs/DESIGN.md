@@ -364,6 +364,42 @@ made in Java.
 `Binder.create().checkOnRead(true)` refuses broken values instead. Writing refuses them unless
 `checkOnWrite(false)` says otherwise, and then writes what was read as it was.
 
+### Checking while parsing
+
+`Validator.validate` needs the whole value. `Validator.tokens` gives a `TokenValidator`, which takes one
+token at a time and finds the same problems. It knows no JSON library. An adapter puts it between the
+library's parser and what reads from it, as `ValidatingParser` does for Jackson 3. Jackson 2, Gson and
+JSON-B have none yet.
+
+- **Nothing is held back.** Each token goes on as soon as it is checked. So a reader can have seen values
+  of an object that turns out to be broken, and it is the failing parser that keeps it from being used.
+- **Validator and binder know nothing of each other.** For a `oneOf`, each finds the option by itself.
+- **How**: each open object or array has one evaluation for each schema that applies to it: the schema
+  itself, what it refers to, and each option. All of them see each token. An option that has failed
+  stops looking. At the end the evaluations are put together, from the inside out.
+- **Shared**: a schema that is reached in several ways isn't evaluated again for the same object or array,
+  unless its problems count in one way and not in another. So a `oneOf` inside a `oneOf` doesn't multiply. `Validator.validate` does multiply there: with five options
+  that refer back to the whole, each level of nesting takes it about five times as long.
+- **What is only known at the end** is checked along, and counts if its turn comes: a `then` or `else`,
+  a dependent schema, and what `unevaluatedProperties` and `unevaluatedItems` say about a part.
+- **What is kept**: counts, and the names in the open objects. Four things can grow with the document:
+  the items of an array with `uniqueItems`, in their normal form; a value that an `enum` or `const` with
+  objects or arrays is compared to; the problems of a branch, such as a `then`, until its turn comes or
+  not; and the parts that an `unevaluated*` schema other than `false` would refuse. And the list of
+  problems, unless it fails fast.
+- **Failing**: `FAIL_FAST` stops at the first rule that is certainly broken. What an option breaks isn't
+  certain before the end of the value that the options are for. After a failure the rest of that value
+  goes through unchecked, so that a reader of several values can go on with the next.
+- **The same key twice** is refused whatever the setting is. Jackson would keep the last one, and the
+  rules could have been met by the first.
+- **Numbers** are read from their text. Asking Jackson for a `BigDecimal` would change what it says about
+  the number to those who ask after that, and a `JsonNode` would hold another type.
+
+Single values go through the checks of `Validator`. The rules for objects and arrays are there twice, in
+`Validator` and in `TokenValidator`, with the words for the messages shared. The tests compare the two.
+
+### Options
+
 An option written inside a `oneOf` is checked as that `oneOf`. One that the `oneOf` only refers to can
 be used on its own as well, so it is checked by its own schema. `validate(value, type)` says which.
 
@@ -437,13 +473,19 @@ Where the specifications leave room, this project does the following:
   4.0.0-rc-7.
 - Every schema of the suite in one set of classes, and two schemas that refer to it and build on it in
   another. Each value must get the suite's answer from those too.
+- The same checks token by token: every value of the suite through a real parser with each setting, every
+  value with every schema, and 20,000 made-up schemas that mix many keywords and refer to each other, with
+  40 values each. The problems must be those that `Validator.validate` finds.
+  `-Drandom.schemas=<number>` tries more.
 - Left out of the suite: the optional tests that treat `format` and
   `contentEncoding` as rules. They are descriptions here.
 
 ## 11. Costs to know about
 
 - Adapters read a value into memory before binding it, because `oneOf` and
-  `if` can't be decided from the first token. Very large documents pay for that.
+  `if` can't be decided from the first token. Very large documents pay for that. Checking while parsing
+  doesn't change it: the check needs no memory for the document, but the binder does.
+- Checking while parsing takes longer than checking a value that is in memory anyway.
 - The rules are checked by a validator of our own in `runtime`, with no
   dependencies.
 - `pattern` runs on Java's regular expressions, translated from the ECMAScript ones that the

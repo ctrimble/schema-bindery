@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 /**
@@ -26,8 +27,11 @@ public final class Validator {
   private static final int MAX_DEPTH = 500;
 
   private final SchemaStore store;
-  private final boolean evaluates;
+  /** Whether any schema asks what the other rules have looked at. */
+  final boolean evaluates;
+
   private final Map<Location, Node> nodes = new ConcurrentHashMap<>();
+  private final AtomicInteger numbered = new AtomicInteger();
 
   /** Creates a validator. Add all documents to the store first. */
   public Validator(SchemaStore store) {
@@ -43,6 +47,17 @@ public final class Validator {
       violations.add(new Violation("", schema.toString(), "doesn't match the schema", null));
     }
     return ok ? List.of() : violations;
+  }
+
+  /**
+   * Starts to check a value that comes in token by token, such as from a parser.
+   *
+   * <p>It gives the same answers as {@link #validate} without having the value in memory.
+   *
+   * @param onViolation what to do about a broken rule
+   */
+  public TokenValidator tokens(Location schema, OnViolation onViolation) {
+    return new TokenValidator(this, node(schema), onViolation);
   }
 
   /** Lists the rules that a part of a value breaks, given the schemas that apply around it. */
@@ -77,7 +92,7 @@ public final class Validator {
   }
 
   /** What one check carries along. */
-  private static final class Run {
+  static final class Run {
     /** Where to put messages, or null when only the answer matters. */
     List<Violation> violations;
 
@@ -89,10 +104,18 @@ public final class Validator {
     Run(List<Violation> violations) {
       this.violations = violations;
     }
+
+    /** Gets ready for another check, given the schemas that apply around it. */
+    void start(Scope around, List<Violation> report) {
+      violations = report;
+      depth = 0;
+      scope.clear();
+      around.addTo(scope);
+    }
   }
 
   /** The parts of an object or array that some rule has looked at. */
-  private static final class Seen {
+  static final class Seen {
     Set<String> properties = new HashSet<>();
     BitSet items = new BitSet();
 
@@ -107,7 +130,7 @@ public final class Validator {
     boolean test(Object value, String at, Run run, Seen seen);
   }
 
-  private Node node(Location location) {
+  Node node(Location location) {
     Node node = nodes.get(location);
     if (node == null) {
       node = new Node(location);
@@ -117,9 +140,11 @@ public final class Validator {
     return node;
   }
 
-  private final class Node {
-    private final Location location;
+  /** One schema, ready to check with. */
+  final class Node {
+    final Location location;
     private volatile List<Check> checks;
+    private volatile ContainerRules containerRules;
 
     Node(Location location) {
       this.location = location;
@@ -127,16 +152,12 @@ public final class Validator {
 
     boolean test(Object value, String at, Run run, Seen seen) {
       if (location.schema() instanceof Boolean allowed) {
-        return allowed || fail(run, at, location, "", "isn't allowed here", null);
+        return allowed || fail(run, at, location, "", NOT_ALLOWED, null);
       }
       if (++run.depth > MAX_DEPTH) {
         throw new JsonException("The check at " + location + " goes round in circles or too deep");
       }
-      List<Check> all = checks;
-      if (all == null) {
-        all = new Compiler(location).compile();
-        checks = all;
-      }
+      List<Check> all = checks();
       boolean entered =
           run.scope.isEmpty() || run.scope.get(run.scope.size() - 1) != location.resource;
       if (entered) {
@@ -161,6 +182,38 @@ public final class Validator {
       }
       run.depth--;
       return ok;
+    }
+
+    private List<Check> checks() {
+      List<Check> all = checks;
+      if (all == null) {
+        all = new Compiler(location).compile();
+        checks = all;
+      }
+      return all;
+    }
+
+    /** Whether the schema has no rule that any value could break. */
+    boolean acceptsAll() {
+      return location.schema() instanceof Boolean allowed ? allowed : checks().isEmpty();
+    }
+
+    /** The same rules, for objects and arrays that come in token by token. */
+    ContainerRules containerRules() {
+      ContainerRules rules = containerRules;
+      if (rules == null) {
+        synchronized (this) {
+          rules = containerRules;
+          if (rules == null) {
+            rules =
+                location.schema() instanceof Boolean allowed
+                    ? new ContainerRules(numbered.getAndIncrement(), allowed)
+                    : new Compiler(location).containerRules();
+            containerRules = rules;
+          }
+        }
+      }
+      return rules;
     }
 
     /** Tests without reporting, for rules where a failure can be fine. */
@@ -305,7 +358,7 @@ public final class Validator {
       }
     }
 
-    private void anyValue() {
+    private List<String> types() {
       Object type = schema.get("type");
       List<String> types = new ArrayList<>();
       if (type instanceof String name) {
@@ -313,6 +366,11 @@ public final class Validator {
       } else if (type instanceof List<?> names) {
         names.forEach(name -> types.add(String.valueOf(name)));
       }
+      return types;
+    }
+
+    private void anyValue() {
+      List<String> types = types();
       if (!types.isEmpty()) {
         boolean wholeDecimals = dialect.from(Draft.DRAFT_6);
         checks.add(
@@ -324,9 +382,7 @@ public final class Validator {
                   return true;
                 }
               }
-              return fail(run, at, "type",
-                  "is " + word(actual) + ", not " + String.join(" or ", types.stream()
-                      .map(Validator::word).toList()));
+              return fail(run, at, "type", wrongType(actual, types));
             });
       }
       if (schema.get("enum") instanceof List<?> allowed) {
@@ -337,7 +393,7 @@ public final class Validator {
                   return true;
                 }
               }
-              return fail(run, at, "enum", "isn't one of " + shorten(Json.write(allowed)));
+              return fail(run, at, "enum", notIn(allowed));
             });
       }
       if (schema.containsKey("const") && dialect.from(Draft.DRAFT_6)) {
@@ -345,7 +401,7 @@ public final class Validator {
         checks.add(
             (value, at, run, seen) ->
                 Json.equal(wanted, value)
-                    || fail(run, at, "const", "isn't " + shorten(Json.write(wanted))));
+                    || fail(run, at, "const", notThe(wanted)));
       }
     }
 
@@ -419,12 +475,10 @@ public final class Validator {
     private boolean size(
         int size, Integer min, Integer max, String keyword, String unit, String at, Run run) {
       if (min != null && size < min) {
-        return fail(run, at, "min" + keyword,
-            "has " + plural(size, unit) + " and needs at least " + min);
+        return fail(run, at, "min" + keyword, tooFew(size, unit, min));
       }
       if (max != null && size > max) {
-        return fail(run, at, "max" + keyword,
-            "has " + plural(size, unit) + " and may have at most " + max);
+        return fail(run, at, "max" + keyword, tooMany(size, unit, max));
       }
       return true;
     }
@@ -452,7 +506,7 @@ public final class Validator {
                   return true;
                 }
               }
-              return ok || fail(run, at, "anyOf", "matches none of the " + any.size() + " options");
+              return ok || fail(run, at, "anyOf", noOption(any.size()));
             });
       }
       List<Node> one = list("oneOf");
@@ -462,11 +516,11 @@ public final class Validator {
               int matches = 0;
               for (Node node : one) {
                 if (node.quiet(value, at, run, seen) && ++matches > 1) {
-                  return fail(run, at, "oneOf", "matches more than one option");
+                  return fail(run, at, "oneOf", SEVERAL_OPTIONS);
                 }
               }
               return matches == 1
-                  || fail(run, at, "oneOf", "matches none of the " + one.size() + " options");
+                  || fail(run, at, "oneOf", noOption(one.size()));
             });
       }
       if (isSchema("not")) {
@@ -474,7 +528,7 @@ public final class Validator {
         checks.add(
             (value, at, run, seen) ->
                 !not.quiet(value, at, run, null)
-                    || fail(run, at, "not", "matches a schema that it must not"));
+                    || fail(run, at, "not", FORBIDDEN));
       }
       if (isSchema("if")) {
         Node condition = sub("if");
@@ -507,7 +561,7 @@ public final class Validator {
                 Set<String> before = new HashSet<>();
                 for (Object item : list) {
                   if (!before.add(Json.normalize(item))) {
-                    return fail(run, at, "uniqueItems", "holds the same item twice");
+                    return fail(run, at, "uniqueItems", SAME_ITEM);
                   }
                 }
                 return true;
@@ -567,12 +621,10 @@ public final class Validator {
                 }
               }
               if (found < (min == null ? 1 : min)) {
-                return fail(run, at, "contains",
-                    "has " + found + " matching items and needs at least " + (min == null ? 1 : min));
+                return fail(run, at, "contains", tooFewMatches(found, min == null ? 1 : min));
               }
               return max == null || found <= max
-                  || fail(run, at, "maxContains",
-                      "has " + found + " matching items and may have at most " + max);
+                  || fail(run, at, "maxContains", tooManyMatches(found, max));
             });
       }
     }
@@ -593,20 +645,17 @@ public final class Validator {
                   !(value instanceof Map<?, ?> map)
                       || hasAll(map, names, at, run, "required"));
         }
-        if (dialect.from(Draft.DRAFT_2019_09)
-            && schema.get("dependentRequired") instanceof Map<?, ?> names) {
-          dependent("dependentRequired", names);
+        if (dialect.from(Draft.DRAFT_2019_09)) {
+          dependent("dependentRequired");
         }
       }
       if (!dialect.applicators()) {
         return;
       }
-      if (schema.get("dependencies") instanceof Map<?, ?> names) {
-        // Replaced in 2019-09. The later versions let implementations go on honoring it, and a
-        // schema that still has it most likely means it.
-        dependent("dependencies", names);
-        dependentSchemas(named("dependencies"));
-      }
+      // Replaced in 2019-09. The later versions let implementations go on honoring it, and a
+      // schema that still has it most likely means it.
+      dependent("dependencies");
+      dependentSchemas(named("dependencies"));
       dependentSchemas(named("dependentSchemas"));
       members();
       if (isSchema("propertyNames")) {
@@ -619,7 +668,7 @@ public final class Validator {
               boolean ok = true;
               for (Object name : map.keySet()) {
                 if (!names.quiet(name, at, run, null)) {
-                  ok = fail(run, at, "propertyNames", "has a name that isn't allowed: " + name);
+                  ok = fail(run, at, "propertyNames", badName(name));
                 }
               }
               return ok;
@@ -633,14 +682,18 @@ public final class Validator {
         if (!map.containsKey(name)) {
           ok =
               Validator.fail(
-                  run, at, location, "/" + keyword, "has no \"" + name + "\"", (String) name);
+                  run, at, location, "/" + keyword, hasNo(name), (String) name);
         }
       }
       return ok;
     }
 
-    private void dependent(String keyword, Map<?, ?> all) {
+    /** The properties that each property needs beside it. */
+    private Map<String, List<?>> needs(Object keyword) {
       Map<String, List<?>> names = new HashMap<>();
+      if (!(keyword instanceof Map<?, ?> all)) {
+        return names;
+      }
       all.forEach(
           (name, needs) -> {
             if (needs instanceof List<?> list) {
@@ -649,6 +702,11 @@ public final class Validator {
               names.put((String) name, List.of(one));
             }
           });
+      return names;
+    }
+
+    private void dependent(String keyword) {
+      Map<String, List<?>> names = needs(schema.get(keyword));
       if (names.isEmpty()) {
         return;
       }
@@ -728,6 +786,112 @@ public final class Validator {
           });
     }
 
+    /**
+     * Collects what an object or array must follow, for {@link TokenValidator}. Every rule here is
+     * one of those above, under the same conditions. Those for single values stay out, as they are
+     * checked with the above.
+     */
+    ContainerRules containerRules() {
+      ContainerRules rules = new ContainerRules(numbered.getAndIncrement(), true);
+      List<Node> must = new ArrayList<>();
+      if (schema.get("$ref") instanceof String reference) {
+        must.add(node(store.resolve(location, reference)));
+        if (dialect.refStandsAlone()) {
+          rules.must = must;
+          rules.inPlace = true;
+          return rules;
+        }
+      }
+      if (dialect.from(Draft.DRAFT_2020_12)) {
+        if (schema.get("$dynamicRef") instanceof String reference) {
+          Location start = store.resolve(location, reference);
+          String name = Uris.fragment(reference);
+          rules.dynamic = scope -> node(scope.dynamic(start, name));
+        }
+      } else if (dialect.from(Draft.DRAFT_2019_09)
+          && schema.get("$recursiveRef") instanceof String reference) {
+        Location start = store.resolve(location, reference);
+        rules.dynamic = scope -> node(scope.recursive(start));
+      }
+      if (dialect.validation()) {
+        rules.types = types();
+        rules.allowed = schema.get("enum") instanceof List<?> allowed ? allowed : null;
+        rules.hasConstant = schema.containsKey("const") && dialect.from(Draft.DRAFT_6);
+        rules.constant = rules.hasConstant ? schema.get("const") : null;
+        rules.minItems = count("minItems");
+        rules.maxItems = count("maxItems");
+        rules.uniqueItems = Boolean.TRUE.equals(schema.get("uniqueItems"));
+        rules.minProperties = count("minProperties");
+        rules.maxProperties = count("maxProperties");
+        rules.required = schema.get("required") instanceof List<?> names ? names : List.of();
+        if (dialect.from(Draft.DRAFT_2019_09)) {
+          rules.dependentRequired = needs(schema.get("dependentRequired"));
+        }
+      }
+      if (dialect.applicators()) {
+        List<Node> all = list("allOf");
+        if (all != null) {
+          must.addAll(all);
+        }
+        rules.any = list("anyOf");
+        rules.one = list("oneOf");
+        rules.not = isSchema("not") ? sub("not") : null;
+        if (isSchema("if")) {
+          rules.condition = sub("if");
+          rules.then = isSchema("then") ? sub("then") : null;
+          rules.otherwise = isSchema("else") ? sub("else") : null;
+        }
+        List<Node> prefix = list(dialect.from(Draft.DRAFT_2020_12) ? "prefixItems" : "items");
+        rules.prefix = prefix == null ? List.of() : prefix;
+        if (isSchema("items")) {
+          rules.items = sub("items");
+        } else if (prefix != null && isSchema("additionalItems")) {
+          rules.items = sub("additionalItems");
+        }
+        if (isSchema("contains")) {
+          boolean counted = dialect.from(Draft.DRAFT_2019_09) && dialect.validation();
+          Integer min = counted ? count("minContains") : null;
+          rules.contains = sub("contains");
+          rules.minContains = min == null ? 1 : min;
+          rules.maxContains = counted ? count("maxContains") : null;
+          rules.containsMarks = dialect.from(Draft.DRAFT_2020_12);
+        }
+        rules.dependencies = needs(schema.get("dependencies"));
+        rules.dependent.addAll(named("dependencies").entrySet());
+        rules.dependent.addAll(named("dependentSchemas").entrySet());
+        rules.properties = named("properties");
+        named("patternProperties")
+            .forEach((regex, node) -> rules.patterns.put(Patterns.compile(regex), node));
+        rules.otherProperties =
+            isSchema("additionalProperties") ? sub("additionalProperties") : null;
+        rules.propertyNames = isSchema("propertyNames") ? sub("propertyNames") : null;
+      }
+      rules.must = must;
+      rules.inPlace =
+          !must.isEmpty() || rules.dynamic != null || rules.any != null || rules.one != null
+              || rules.not != null || rules.condition != null || !rules.dependent.isEmpty();
+      if (dialect.unevaluated() && dialect.from(Draft.DRAFT_2019_09)) {
+        // Without rules that look at the same object or array, what these are for is known at once.
+        Node items = isSchema("unevaluatedItems") ? sub("unevaluatedItems") : null;
+        if (items != null && rules.items == null) {
+          if (rules.inPlace || rules.containsMarks) {
+            rules.unevaluatedItems = items;
+          } else {
+            rules.items = items;
+          }
+        }
+        Node others = isSchema("unevaluatedProperties") ? sub("unevaluatedProperties") : null;
+        if (others != null && rules.otherProperties == null) {
+          if (rules.inPlace) {
+            rules.unevaluatedProperties = others;
+          } else {
+            rules.otherProperties = others;
+          }
+        }
+      }
+      return rules;
+    }
+
     private void leftovers() {
       if (isSchema("unevaluatedItems")) {
         Node node = sub("unevaluatedItems");
@@ -764,6 +928,52 @@ public final class Validator {
             });
       }
     }
+  }
+
+  static final String NOT_ALLOWED = "isn't allowed here";
+  static final String SEVERAL_OPTIONS = "matches more than one option";
+  static final String FORBIDDEN = "matches a schema that it must not";
+  static final String SAME_ITEM = "holds the same item twice";
+
+  static String wrongType(String actual, List<String> types) {
+    return "is " + word(actual) + ", not "
+        + String.join(" or ", types.stream().map(Validator::word).toList());
+  }
+
+  static String notIn(List<?> allowed) {
+    return "isn't one of " + shorten(Json.write(allowed));
+  }
+
+  static String notThe(Object wanted) {
+    return "isn't " + shorten(Json.write(wanted));
+  }
+
+  static String tooFew(int size, String unit, int min) {
+    return "has " + plural(size, unit) + " and needs at least " + min;
+  }
+
+  static String tooMany(int size, String unit, int max) {
+    return "has " + plural(size, unit) + " and may have at most " + max;
+  }
+
+  static String tooFewMatches(int found, int min) {
+    return "has " + found + " matching items and needs at least " + min;
+  }
+
+  static String tooManyMatches(int found, int max) {
+    return "has " + found + " matching items and may have at most " + max;
+  }
+
+  static String noOption(int options) {
+    return "matches none of the " + options + " options";
+  }
+
+  static String badName(Object name) {
+    return "has a name that isn't allowed: " + name;
+  }
+
+  static String hasNo(Object name) {
+    return "has no \"" + name + "\"";
   }
 
   static boolean isInteger(Object value, boolean wholeDecimals) {
