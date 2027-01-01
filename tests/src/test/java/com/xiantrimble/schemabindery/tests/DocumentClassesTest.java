@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.xiantrimble.schemabindery.annotation.Draft;
 import com.xiantrimble.schemabindery.annotation.JsonSchema;
 import com.xiantrimble.schemabindery.annotation.SchemaDocument;
+import com.xiantrimble.schemabindery.generator.Builders;
 import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
@@ -28,7 +29,11 @@ class DocumentClassesTest {
   private Compiled classes;
 
   private void generate(Style style) {
-    Generator generator = new Generator(Options.of("p").withStyle(style));
+    generate(Options.of("p").withStyle(style));
+  }
+
+  private void generate(Options options) {
+    Generator generator = new Generator(options);
     documents.forEach(generator::add);
     files = generator.generate();
     classes = Compiled.compile(files);
@@ -98,6 +103,98 @@ class DocumentClassesTest {
     assertEquals(
         List.of("Car", "CarDefinition", "CarLike", "CarPart", "CarSchemaDefinition", "Part"),
         members("p.CarSchema"));
+  }
+
+  /** Java allows no class in another one of the same name, however far out that is. */
+  @ParameterizedTest
+  @EnumSource
+  void aTypeCanWantTheNameOfATypeAroundIt(Style style) {
+    documents.put(
+        "schema.json",
+        """
+        {"type":"object","properties":{"$schema":{"enum":["a","b"]}}}""");
+    // Here the name that would be free is one of its neighbors'.
+    documents.put(
+        "a/schema.json",
+        """
+        {"type":"object","properties":{
+          "$schema":{"enum":["a","b"]},
+          "schemaType":{"type":"object","properties":{"c":{"type":"string"}}}}}""");
+    documents.put(
+        "foo.json",
+        """
+        {"type":"object","properties":{"barFoo":{"type":"object","properties":{
+          "bar":{"type":"object","properties":{
+            "foo":{"type":"object","properties":{
+              "fooSchema":{"enum":["a"]},"Bar":{"enum":["b"]}}}}}}}}}""");
+    // In a definition and below an array, with another definition of the longer name.
+    documents.put(
+        "list.json",
+        """
+        {"$defs":{
+          "schemaSchema":{"type":"object","properties":{"schema":{"type":"array","items":{
+            "type":"object","properties":{"schemaItem":{"type":"object","properties":{
+              "schemaSchema":{"enum":["a"]},"listSchema":{"enum":["b"]}}}}}}}},
+          "schemaItemType":{"type":"object","properties":{"a":{"type":"string"}}}}}""");
+    generate(style);
+    assertSame(
+        classes.type("p.SchemaSchema$Schema$SchemaType"), property("p.SchemaSchema$Schema", "schema"));
+    assertEquals("p.a.SchemaSchema$Schema", classes.type("p.a.SchemaSchema$Schema").getName());
+    assertSame(
+        classes.type("p.a.SchemaSchema$Schema$SchemaType"),
+        property("p.a.SchemaSchema$Schema", "schemaType"));
+    assertTrue(property("p.a.SchemaSchema$Schema", "schema").isEnum());
+    assertSame(
+        classes.type("p.FooSchema$Foo$BarFoo$Bar$FooType"),
+        property("p.FooSchema$Foo$BarFoo$Bar", "foo"));
+  }
+
+  /** The type of a property. */
+  private Class<?> property(String type, String name) {
+    try {
+      return classes.type(type).getDeclaredField(name).getType();
+    } catch (NoSuchFieldException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  /** A type's builder, or the record around a value of a union, can hide a definition. */
+  @ParameterizedTest
+  @EnumSource
+  void aDefinitionCanHaveTheNameOfATypeThatIsAdded(Style style) {
+    String builder =
+        """
+        {"$ref":"#/$defs/car","$defs":{
+          "builder":{"type":"object","required":["schemas"],"properties":{
+            "schemas":{"type":"object","properties":{"a":{"type":"string"}}}}},
+          "car":{"type":"object","properties":{"b":{"type":"string"}},
+            "allOf":[{"$ref":"#/$defs/builder"}]}}}""";
+    documents.put("car.json", builder);
+    documents.put("bus.json", builder.replace("builder", "stages").replace("car", "bus"));
+    // OfString is the record for the string, and the definition is an option itself.
+    documents.put(
+        "value.json",
+        """
+        {"type":"object","properties":{
+          "either":{"oneOf":[{"type":"string"},{"$ref":"#/$defs/ofString"},{"$ref":"#/$defs/other"}]}},
+         "$defs":{
+          "ofString":{"type":"object","required":["text"],"properties":{
+            "text":{"type":"object","properties":{"a":{"type":"string"}}},
+            "next":{"$ref":"#/$defs/ofString"}}},
+          "other":{"type":"object","required":["string"],"properties":{
+            "string":{"$ref":"#/$defs/ofString"}}}}}""");
+    for (Builders builders : new Builders[] {null, Builders.PLAIN, Builders.STAGED}) {
+      Options options = Options.of("p").withStyle(style);
+      generate(builders == null ? options : options.withBuilders(builders));
+      assertSame(
+          classes.type("p.CarSchema$Builder$Schemas"), property("p.CarSchema$Car", "schemas"));
+      assertSame(
+          classes.type("p.BusSchema$Stages$Schemas"), property("p.BusSchema$Bus", "schemas"));
+      Class<?> ofString = classes.type("p.ValueSchema$OfString");
+      assertSame(ofString, property("p.ValueSchema$OfString", "next"));
+      assertSame(ofString, property("p.ValueSchema$Other", "string"));
+      assertTrue(classes.type("p.ValueSchema$Value$Either$OfString").isRecord());
+    }
   }
 
   @ParameterizedTest

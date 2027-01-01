@@ -206,12 +206,27 @@ final class SourceWriter {
     return out.alwaysQualify(visible.toArray(String[]::new)).build();
   }
 
-  /** The names of the types that a type has from the unions it implements. */
-  private void inheritedNames(Key key, Set<String> out, Set<Key> seen) {
+  /** The types inside the unions that a type implements. */
+  private void inheritedTypes(Key key, Set<ClassName> out, Set<Key> seen) {
     for (Key union : interfaces.getOrDefault(key, Set.of())) {
       if (seen.add(union)) {
-        nested.getOrDefault(union, List.of()).forEach(k -> out.add(names.of(k).simpleName()));
-        inheritedNames(union, out, seen);
+        nested.getOrDefault(union, List.of()).forEach(k -> out.add(names.of(k)));
+        inheritedTypes(union, out, seen);
+      }
+    }
+  }
+
+  /** The records around values inside the unions that a type implements. */
+  private void inheritedWrappers(Key key, Set<ClassName> out, Set<Key> seen) {
+    for (Key union : interfaces.getOrDefault(key, Set.of())) {
+      if (seen.add(union)) {
+        Set<String> taken = namesIn(union);
+        branches(union).stream()
+            .filter(branch -> !isDirect(union, branch.type()))
+            .map(branch -> "Of" + describe(branch.type()))
+            .filter(name -> !taken.contains(name.toLowerCase(Locale.ROOT)))
+            .forEach(name -> out.add(names.of(union).nestedClass(name)));
+        inheritedWrappers(union, out, seen);
       }
     }
   }
@@ -436,7 +451,7 @@ final class SourceWriter {
   }
 
   private TypeSpec.Builder union(Key key) {
-    ClassName self = names.of(key);
+    ClassName self = names.self(key);
     TypeSpec.Builder out =
         start(key, TypeSpec.interfaceBuilder(self).addModifiers(Modifier.SEALED));
     Map<JavaType, ClassName> types = new LinkedHashMap<>();
@@ -452,10 +467,7 @@ final class SourceWriter {
         wrapped.add(branch.type());
       }
     }
-    Set<String> taken = new HashSet<>();
-    self.simpleNames().forEach(name -> taken.add(name.toLowerCase(Locale.ROOT)));
-    nested.getOrDefault(key, List.of())
-        .forEach(k -> taken.add(names.of(k).simpleName().toLowerCase(Locale.ROOT)));
+    Set<String> taken = namesIn(key);
     JavaType item = item(key);
     if (item != null) {
       out.addMethod(asList(typeName(item), null));
@@ -580,17 +592,25 @@ final class SourceWriter {
    * @param around the names that the types around it inherit
    */
   private TypeSpec type(Key key, Set<String> around) {
+    Set<ClassName> types = new HashSet<>();
+    inheritedTypes(key, types, new HashSet<>());
     Set<String> inherited = new HashSet<>(around);
-    inheritedNames(key, inherited, new HashSet<>());
+    types.forEach(type -> inherited.add(type.simpleName()));
+    inheritedWrappers(key, types, new HashSet<>());
+    Set<ClassName> inside = new HashSet<>();
+    nested.getOrDefault(key, List.of()).forEach(inner -> inside.add(names.of(inner)));
     Set<String> hidden = new HashSet<>(inherited);
-    nested.getOrDefault(key, List.of()).forEach(inner -> hidden.add(names.of(inner).simpleName()));
+    inside.forEach(type -> hidden.add(type.simpleName()));
     if (hasBuilder(key)) {
       hidden.add("Builder");
+      inside.add(names.of(key).nestedClass(ownName(key, "Builder")));
       if (options.builders() == Builders.STAGED) {
         hidden.add("Stages");
+        inside.add(names.of(key).nestedClass(ownName(key, "Stages")));
       }
     }
-    names.enter(key, hidden);
+    // JavaPoet writes the header of a record before it looks at the types inside.
+    names.enter(key, hidden, types, isRecord(key) ? inside : Set.of());
     TypeSpec.Builder out =
         switch (key.form()) {
           case OBJECT -> isRecord(key) ? recordObject(key) : object(key);
@@ -612,7 +632,7 @@ final class SourceWriter {
     }
     if (unions.stream().anyMatch(union -> item(union) != null)) {
       // It can only be the item. The list has a record around it.
-      out.addMethod(asList(names.of(key), CodeBlock.of("$T.of(this)", List.class)));
+      out.addMethod(asList(names.self(key), CodeBlock.of("$T.of(this)", List.class)));
     }
     if (!unions.isEmpty()
         && key.form() != Form.ENUM
@@ -813,7 +833,7 @@ final class SourceWriter {
 
   private TypeSpec.Builder object(Key key) {
     Shapes.ObjectPlan plan = (Shapes.ObjectPlan) plans.get(key);
-    ClassName self = names.of(key);
+    ClassName self = names.self(key);
     TypeSpec.Builder out = start(key, TypeSpec.classBuilder(self));
     jacksonClass(out);
     share(key, out);
@@ -1089,7 +1109,7 @@ final class SourceWriter {
 
   private TypeSpec.Builder tuple(Key key) {
     Shapes.TuplePlan plan = (Shapes.TuplePlan) plans.get(key);
-    ClassName self = names.of(key);
+    ClassName self = names.self(key);
     TypeSpec.Builder out = start(key, TypeSpec.classBuilder(self));
     jacksonClass(out);
     List<String> fields = new ArrayList<>();
@@ -1137,7 +1157,7 @@ final class SourceWriter {
     JavaType content = (JavaType) plans.get(key);
     TypeName type =
         typeName(content instanceof JavaType.Never ? JavaType.ANY : content);
-    ClassName self = names.of(key);
+    ClassName self = names.self(key);
     TypeSpec.Builder out = start(key, TypeSpec.classBuilder(self));
     out.addField(
         FieldSpec.builder(type, "value", Modifier.PRIVATE).addAnnotation(Value.class).build());
@@ -1381,7 +1401,7 @@ final class SourceWriter {
   /** The components, the constructor that copies, and the builder if there is one. */
   private void recordBody(
       TypeSpec.Builder out, Key key, List<Component> members, boolean needsModule) {
-    ClassName self = names.of(key);
+    ClassName self = names.self(key);
     List<Component> components = new ArrayList<>(members);
     List<Component> tracked = members.stream().filter(c -> c.trackedAs() != null).toList();
     Set<String> taken = new HashSet<>();
@@ -1461,9 +1481,9 @@ final class SourceWriter {
    */
   private void builder(
       TypeSpec.Builder out, Key key, List<Component> components, String nulls) {
-    ClassName self = names.of(key);
+    ClassName self = names.self(key);
     boolean record = isRecord(key);
-    ClassName builder = self.nestedClass(ownName(key, "Builder"));
+    ClassName builder = names.of(key).nestedClass(ownName(key, "Builder"));
     Map<String, ClassName> stages =
         options.builders() == Builders.STAGED ? stages(key, components) : Map.of();
     MethodSpec.Builder start =
@@ -1560,12 +1580,21 @@ final class SourceWriter {
 
   /** A name for a type that is added to a class, not one that a type around or inside it has. */
   private String ownName(Key key, String name) {
-    ClassName self = names.of(key);
-    Set<String> types = new HashSet<>();
-    self.simpleNames().forEach(each -> types.add(each.toLowerCase(Locale.ROOT)));
+    Set<String> types = namesIn(key);
+    String free = name;
+    for (String more = "_"; types.contains(free.toLowerCase(Locale.ROOT)); more += "_") {
+      free = names.of(key).simpleName() + name + more;
+    }
+    return free;
+  }
+
+  /** The names that the types around and right inside a type have, and its own, in lower case. */
+  private Set<String> namesIn(Key key) {
+    Set<String> out = new HashSet<>();
+    names.of(key).simpleNames().forEach(name -> out.add(name.toLowerCase(Locale.ROOT)));
     nested.getOrDefault(key, List.of())
-        .forEach(k -> types.add(names.of(k).simpleName().toLowerCase(Locale.ROOT)));
-    return types.contains(name.toLowerCase(Locale.ROOT)) ? self.simpleName() + name + "_" : name;
+        .forEach(k -> out.add(names.of(k).simpleName().toLowerCase(Locale.ROOT)));
+    return out;
   }
 
   /** The builder's method for a component. Java has an equals(Object) of its own. */
@@ -1758,7 +1787,7 @@ final class SourceWriter {
   }
 
   private TypeSpec.Builder enumeration(Key key) {
-    ClassName self = names.of(key);
+    ClassName self = names.self(key);
     TypeSpec.Builder out = start(key, TypeSpec.enumBuilder(self));
     List<Object> values = new ArrayList<>((List<?>) plans.get(key));
     values.removeIf(value -> value == null);
@@ -1823,7 +1852,7 @@ final class SourceWriter {
 
   /** A string with constants for some of its values. It is a record in both styles. */
   private TypeSpec.Builder text(Key key) {
-    ClassName self = names.of(key);
+    ClassName self = names.self(key);
     @SuppressWarnings("unchecked")
     Map<String, Location> known = (Map<String, Location>) plans.get(key);
     TypeSpec.Builder out = start(key, TypeSpec.recordBuilder(self));

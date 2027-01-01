@@ -39,6 +39,7 @@ final class Names {
   private final String basePackage;
   private final Linked linked;
   private final Map<Key, ClassName> names = new HashMap<>();
+  private final Set<ClassName> all = new HashSet<>();
   private final Map<Key, Key> containers = new HashMap<>();
 
   /** The types side by side in the class of a document, by its address. */
@@ -47,7 +48,18 @@ final class Names {
   private final Map<String, ClassName> outers = new HashMap<>();
   private final Map<String, String> roots = new HashMap<>();
 
-  private record Scope(ClassName type, Set<String> hidden) {}
+  /**
+   * A type that is being written.
+   *
+   * @param hidden the names of the types inside it and of those it inherits
+   * @param unknown the types inside it that JavaPoet doesn't know about yet
+   * @param self whether its own name means something else inside it
+   */
+  private record Scope(
+      ClassName type, Set<String> hidden, Set<ClassName> unknown, boolean self) {}
+
+  /** What each type that was written so far inherits. JavaPoet doesn't know about these. */
+  private final Map<ClassName, Set<ClassName>> inherited = new HashMap<>();
 
   private final Deque<Scope> writing = new ArrayDeque<>();
 
@@ -86,6 +98,7 @@ final class Names {
       nameAll(outers.get(document.uri()), null, inside);
       inside.forEach(key -> nameNested(key, nested));
     }
+    all.addAll(names.values());
   }
 
   ClassName of(Key key) {
@@ -110,18 +123,92 @@ final class Names {
       return name;
     }
     Scope scope = writing.element();
-    if (!scope.hidden.contains(name.simpleName())
-        || name.enclosingClassName().equals(scope.type)
-        || !name.topLevelClassName().equals(scope.type.topLevelClassName())) {
+    if (scope.self && isAround(scope.type, name)) {
+      return whole(name);
+    }
+    if (name.enclosingClassName().equals(scope.type)
+        || !name.topLevelClassName().equals(scope.type.topLevelClassName())
+        || !scope.hidden.contains(name.simpleName()) && !startsWrong(name, scope)) {
       return name;
     }
+    return whole(name);
+  }
+
+  /** The name to write for a type inside itself. */
+  ClassName self(Key key) {
+    ClassName name = of(key);
+    return writing.element().self ? whole(name) : name;
+  }
+
+  private static ClassName whole(ClassName name) {
     List<String> all = name.simpleNames();
     return ClassName.get("", all.get(0), all.subList(1, all.size()).toArray(String[]::new));
   }
 
-  /** Starts writing a type in which some simple names don't mean what they mean around it. */
-  void enter(Key key, Set<String> hidden) {
-    writing.push(new Scope(of(key), hidden));
+  /**
+   * Whether JavaPoet would start to write a name with one that means another type there. It starts
+   * with the innermost type that is right inside one around the place, such as {@code Order.Line}.
+   */
+  private boolean startsWrong(ClassName name, Scope scope) {
+    for (ClassName start = name; start.enclosingClassName() != null; ) {
+      ClassName around = start.enclosingClassName();
+      if (around.equals(scope.type)) {
+        return false;
+      }
+      if (isAround(around, scope.type) && !isHiddenBetween(start, scope.type)) {
+        if (clashes(scope.unknown, start)) {
+          return true;
+        }
+        for (ClassName each = scope.type; !each.equals(around); each = each.enclosingClassName()) {
+          if (clashes(inherited.getOrDefault(each, Set.of()), start)) {
+            return true;
+          }
+        }
+        return false;
+      }
+      start = around;
+    }
+    return false;
+  }
+
+  /** Whether another type has the simple name of a type. */
+  private static boolean clashes(Set<ClassName> types, ClassName name) {
+    return types.stream()
+        .anyMatch(type -> type.simpleName().equals(name.simpleName()) && !type.equals(name));
+  }
+
+  private static boolean isAround(ClassName outer, ClassName inner) {
+    for (ClassName each = inner; each != null; each = each.enclosingClassName()) {
+      if (each.equals(outer)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether a type further in, around a place, has a type of the same simple name inside. */
+  private boolean isHiddenBetween(ClassName name, ClassName place) {
+    for (ClassName each = place.enclosingClassName();
+        !each.equals(name.enclosingClassName());
+        each = each.enclosingClassName()) {
+      if (all.contains(each.nestedClass(name.simpleName()))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Starts writing a type in which some simple names don't mean what they mean around it.
+   *
+   * @param hidden the names of the types inside it and of those it inherits
+   * @param inherits the types that it inherits
+   * @param unknown the types inside it that JavaPoet doesn't know about yet
+   */
+  void enter(Key key, Set<String> hidden, Set<ClassName> inherits, Set<ClassName> unknown) {
+    ClassName name = of(key);
+    inherited.put(name, inherits);
+    writing.push(new Scope(name, hidden, unknown, clashes(inherits, name)));
   }
 
   void leave() {
@@ -283,8 +370,8 @@ final class Names {
     for (Key key : keys) {
       Candidate candidate = candidate(container, key);
       if (outerNames.contains(candidate.name.toLowerCase(Locale.ROOT))) {
-        String longer = longer(outer, container, candidate.name);
-        candidate = new Candidate(key, longer, null, candidate.rank, false);
+        String free = unlike(outerNames, outer, container, candidate);
+        candidate = new Candidate(key, free, null, candidate.rank, false);
       }
       candidates.add(candidate);
     }
@@ -316,6 +403,18 @@ final class Names {
       }
     }
     settled.forEach((key, name) -> names.put(key, outer.nestedClass(name)));
+  }
+
+  /** A name for a type that wants the name of a type around it. Java allows no such thing. */
+  private static String unlike(
+      Set<String> outerNames, ClassName outer, Key container, Candidate candidate) {
+    for (String name :
+        List.of(longer(outer, container, candidate.name), candidate.name + "Type")) {
+      if (!outerNames.contains(name.toLowerCase(Locale.ROOT))) {
+        return name;
+      }
+    }
+    return candidate.name + "_" + hash(candidate.key.schema().toString());
   }
 
   private static String longer(ClassName outer, Key container, String name) {
