@@ -222,15 +222,19 @@ last one brings the others along. It never needs the generator.
 
 ### Check while parsing
 
-With Jackson 2 and 3 and with Gson, a validator can sit between the parser and whatever reads from it. Every token goes
-through as it is, and a broken rule makes the parser fail. For generated classes it is a setting of the
-module, wherever their objects are in the JSON:
+A validator can sit between the parser and whatever reads from it. Every token goes through as it is,
+and a broken rule makes the parser fail. For generated classes it is a setting of the module or adapter,
+wherever their objects are in the JSON:
 
 ```java
 JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule(OnViolation.FAIL_FAST)).build();
 Gson gson = new GsonBuilder()
     .registerTypeAdapterFactory(new SchemaAdapterFactory(OnViolation.FAIL_FAST))
     .create();
+Jsonb jsonb = JsonbBuilder.create(
+    new JsonbConfig()
+        .withDeserializers(new SchemaDeserializer(OnViolation.FAIL_FAST))
+        .withSerializers(new SchemaSerializer()));
 ```
 
 | `OnViolation` | What happens when a rule is broken |
@@ -263,22 +267,38 @@ Gson has a `ValidatingReader` for this. It is made from the text, a `java.io.Rea
 MyOrder order = gson.fromJson(new ValidatingReader(text, Order.class, OnViolation.FAIL_AT_END), MyOrder.class);
 ```
 
+For JSON-B, `ValidatingParser` goes around a `JsonParser` of JSON-P. The standard `Jsonb` takes no parser,
+but both implementations have a method for it, and a loop over the events works too. It fails with a
+`JsonParsingException`, and what reads from it may put an exception of its own around that:
+
+```java
+var parser = new ValidatingParser(Json.createParser(text), Order.class, OnViolation.FAIL_AT_END);
+MyOrder order = ((YassonJsonb) jsonb).fromJson(parser, MyOrder.class);    // or (JohnzonJsonb)
+```
+
 `parser.violations()` has the list at any time. That helps if your class refuses a value before the end
-is reached. Another constructor takes a `Validator` and any schema of a `SchemaStore`. In a file with one
-value on each line, each is checked, and reading can go on after a broken one.
+is reached. Another constructor takes a `Validator` and any schema of a `SchemaStore`.
+
+In a file with one value on each line, each is checked. With Jackson the reading can go on after a broken
+one. With a lenient reader of Gson's it can after `FAIL_AT_END`, while `FAIL_FAST` leaves the reader in the
+middle.
 
 What to know:
 
 - The check doesn't keep the document. With most schemas a long one takes no more memory than a short
   one. [The design](docs/DESIGN.md#checking-while-parsing) lists the rules that have to keep something.
-- Objects of generated classes are made while the JSON is parsed too. Only a few values
-  are read as a whole first: one with a `oneOf` or `anyOf`, to pick its class, and what has no Java type
-  of its own or doesn't fit it. `checkOnRead(true)` still puts the whole document in memory.
+- Objects of generated classes are made while the JSON is parsed too. Only a few values are read as a
+  whole first: one with a `oneOf` or `anyOf`, to pick its class, and what has no Java type of its own or
+  doesn't fit it. `checkOnRead(true)` still puts the whole document in memory.
   `FAIL_AT_END` gives the same list without that.
+- Johnzon reads the whole document before it asks for an object of a generated class. There the setting
+  refuses the same values, but saves no parsing and no memory. With a `ValidatingParser` Johnzon stops as
+  early as the others.
 - A rule about a whole object or array, such as `required` or `oneOf`, is only certain at its end.
-- A `null` where the object of a generated class belongs never reaches the module. Jackson makes it a
-  `null` in Java. `ValidatingParser` does check it.
-- The same key twice in an object is always refused, also with `REPORT`.
+- A `null` where the object of a generated class belongs stays a `null` in Java, and isn't refused.
+  The validating parsers do check it.
+- The same key twice in an object is always refused, also with `REPORT`. Only Johnzon hides it from the
+  adapter, but not from a `ValidatingParser`.
 
 ### With JSON-B
 
@@ -374,7 +394,7 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 | `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
 | `jackson2`, `jackson3` | A `SchemaModule` and a `ValidatingParser` each. |
 | `gson` | A `SchemaAdapterFactory` and a `ValidatingReader`. |
-| `jsonb` | A `SchemaDeserializer` and a `SchemaSerializer`. |
+| `jsonb` | A `SchemaDeserializer`, a `SchemaSerializer` and a `ValidatingParser`. |
 | `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with the `validation` setting. |
 | `generator` | The generator and its command line. |
 | `maven-plugin` | Runs the generator in a Maven build. |

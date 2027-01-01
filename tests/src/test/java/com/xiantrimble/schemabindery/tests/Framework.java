@@ -53,14 +53,8 @@ interface Framework {
         new GsonBuilder()
             .registerTypeAdapterFactory(new SchemaAdapterFactory(binder, onViolation))
             .create();
-    if (onViolation != OnViolation.REPORT) {
-      return Map.of(
-          "Jackson 2", of(two::readValue, two::writeValueAsString),
-          "Jackson 3", of(three::readValue, three::writeValueAsString),
-          "Gson", of(gson::fromJson, gson::toJson));
-    }
-    Jsonb yasson = yasson(binder);
-    Jsonb johnzon = johnzon(binder);
+    Jsonb yasson = yasson(binder, onViolation);
+    Jsonb johnzon = johnzon(binder, onViolation);
     return Map.of(
         "Jackson 2", of(two::readValue, two::writeValueAsString),
         "Jackson 3", of(three::readValue, three::writeValueAsString),
@@ -72,31 +66,43 @@ interface Framework {
             of(
                 johnzon::fromJson,
                 johnzon::toJson,
-                (json, type, value) -> json instanceof Map && !(value instanceof Enum)));
+                (json, type, value) ->
+                    json instanceof Map && !type.isEnum() && !(value instanceof Enum)));
   }
 
   /** JSON-B's reference implementation. */
   static Jsonb yasson(Binder binder) {
+    return yasson(binder, OnViolation.REPORT);
+  }
+
+  static Jsonb yasson(Binder binder, OnViolation onViolation) {
     return jsonb(
         "org.eclipse.yasson.JsonBindingProvider",
         new org.eclipse.parsson.JsonProviderImpl(),
-        binder);
+        binder,
+        onViolation);
   }
 
   /** Apache's implementation of JSON-B. */
   static Jsonb johnzon(Binder binder) {
+    return johnzon(binder, OnViolation.REPORT);
+  }
+
+  static Jsonb johnzon(Binder binder, OnViolation onViolation) {
     return jsonb(
         "org.apache.johnzon.jsonb.JohnzonProvider",
         new org.apache.johnzon.core.JsonProviderImpl(),
-        binder);
+        binder,
+        onViolation);
   }
 
-  private static Jsonb jsonb(String implementation, JsonProvider json, Binder binder) {
+  private static Jsonb jsonb(
+      String implementation, JsonProvider json, Binder binder, OnViolation onViolation) {
     return JsonbBuilder.newBuilder(implementation)
         .withProvider(json)
         .withConfig(
             new JsonbConfig()
-                .withDeserializers(new SchemaDeserializer(binder))
+                .withDeserializers(new SchemaDeserializer(binder, onViolation))
                 .withSerializers(new SchemaSerializer(binder)))
         .build();
   }

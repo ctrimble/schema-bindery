@@ -1,23 +1,23 @@
 package com.xiantrimble.schemabindery.jsonb;
 
 import com.xiantrimble.schemabindery.runtime.Binder;
-import com.xiantrimble.schemabindery.runtime.Json;
 import com.xiantrimble.schemabindery.runtime.JsonException;
+import com.xiantrimble.schemabindery.runtime.OnViolation;
 import com.xiantrimble.schemabindery.runtime.SchemaValue;
+import com.xiantrimble.schemabindery.runtime.TokenReader.Token;
+import com.xiantrimble.schemabindery.runtime.TokenReader;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import jakarta.json.bind.JsonbException;
 import jakarta.json.bind.serializer.DeserializationContext;
 import jakarta.json.bind.serializer.JsonbDeserializer;
-import jakarta.json.stream.JsonParser;
 import jakarta.json.stream.JsonParser.Event;
+import jakarta.json.stream.JsonParser;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.Queue;
 
 /**
  * Lets JSON-B read classes generated from JSON Schema. {@link SchemaSerializer} writes them.
@@ -36,9 +36,16 @@ import java.util.Map;
  *
  * <p>It reads whatever it can. {@link Binder#validate} lists the rules that an object breaks. What
  * breaks a rule isn't written. Pass a {@link Binder} to refuse it on reading too, or to write it.
+ *
+ * <p>Pass {@link OnViolation} to refuse it while the JSON is parsed. Each object of a generated class
+ * is then checked token by token. {@link ValidatingParser} does that for whatever else reads JSON.
+ *
+ * <p>Johnzon has read the whole document by the time it asks for an object. So there a broken rule
+ * doesn't save it any parsing.
  */
 public final class SchemaDeserializer implements JsonbDeserializer<SchemaValue> {
   private final Binder binder;
+  private final OnViolation onViolation;
 
   /** A deserializer that reads what it can. */
   public SchemaDeserializer() {
@@ -47,7 +54,23 @@ public final class SchemaDeserializer implements JsonbDeserializer<SchemaValue> 
 
   /** A deserializer with a binder of your own. */
   public SchemaDeserializer(Binder binder) {
+    this(binder, OnViolation.REPORT);
+  }
+
+  /** A deserializer that checks each object of a generated class while it is parsed. */
+  public SchemaDeserializer(OnViolation onViolation) {
+    this(Binder.create(), onViolation);
+  }
+
+  /**
+   * A deserializer with a binder of your own that checks each object while it is parsed.
+   *
+   * @param onViolation with {@link OnViolation#REPORT} nothing is checked until you ask {@link
+   *     Binder#validate} for the list, as without this setting
+   */
+  public SchemaDeserializer(Binder binder, OnViolation onViolation) {
     this.binder = binder;
+    this.onViolation = onViolation;
   }
 
   @Override
@@ -55,92 +78,186 @@ public final class SchemaDeserializer implements JsonbDeserializer<SchemaValue> 
     if (!(type instanceof Class<?> raw) || !Binder.isBound(raw)) {
       throw new JsonbException(type.getTypeName() + " isn't a class generated from a schema");
     }
-    Object json = whole(in);
     try {
-      return (SchemaValue) binder.read(json, raw);
+      Tokens tokens = new Tokens(in);
+      return (SchemaValue)
+          (tokens.token() == Token.NULL
+              ? ofNull(raw)
+              : binder.readTokens(tokens, raw, onViolation));
     } catch (JsonException e) {
-      if (json == null) {
-        // Some of the classes can stand for a null. For the others it means what it always does.
-        return null;
-      }
       throw new JsonbException(e.getMessage(), e);
     }
   }
 
-  /**
-   * Reads the value that the parser is for. Yasson has taken the start of it already, Johnzon
-   * hasn't, and neither parser can say where it is. What follows tells it: a key or the end of an
-   * object can only be inside one, and after a whole value there is nothing more.
-   */
-  private static Object whole(JsonParser in) {
-    if (!in.hasNext()) {
-      return simple(in.getValue());
-    }
-    Event first = in.next();
-    if (first == Event.KEY_NAME || first == Event.END_OBJECT) {
-      return object(in, first);
-    }
-    if (first == Event.END_ARRAY) {
-      return new ArrayList<>();
-    }
-    Object value = value(in, first);
-    return in.hasNext() ? array(in, value) : value;
-  }
-
-  private static Object value(JsonParser in, Event event) {
-    return switch (event) {
-      case START_OBJECT -> object(in, in.next());
-      case START_ARRAY -> {
-        Event first = in.next();
-        yield first == Event.END_ARRAY ? new ArrayList<>() : array(in, value(in, first));
-      }
-      case VALUE_STRING -> in.getString();
-      case VALUE_NUMBER -> number(in.getBigDecimal());
-      case VALUE_TRUE -> true;
-      case VALUE_FALSE -> false;
-      case VALUE_NULL -> null;
-      default -> throw new JsonbException("Unexpected " + event);
-    };
-  }
-
-  private static Map<String, Object> object(JsonParser in, Event first) {
-    Map<String, Object> out = new LinkedHashMap<>();
-    for (Event event = first; event != Event.END_OBJECT; event = in.next()) {
-      String name = in.getString();
-      if (out.containsKey(name)) {
-        throw new JsonbException("The key \"" + name + "\" is there twice");
-      }
-      out.put(name, value(in, in.next()));
-    }
-    return out;
-  }
-
-  private static List<Object> array(JsonParser in, Object first) {
-    List<Object> out = new ArrayList<>();
-    out.add(first);
-    for (Event event = in.next(); event != Event.END_ARRAY; event = in.next()) {
-      out.add(value(in, event));
-    }
-    return out;
-  }
-
-  private static Object simple(JsonValue value) {
-    return switch (value.getValueType()) {
-      case STRING -> ((JsonString) value).getString();
-      case NUMBER -> number(((JsonNumber) value).bigDecimalValue());
-      case TRUE -> true;
-      case FALSE -> false;
-      case NULL -> null;
-      default -> throw new JsonbException("Unexpected " + value.getValueType());
-    };
-  }
-
-  /** Holds a number to the limits that it has in text. */
-  private static Object number(BigDecimal number) {
+  /** Some of the classes can stand for a null. For the others it means what it always does. */
+  private Object ofNull(Class<?> type) {
     try {
-      return Json.parse(number.toString());
+      return (onViolation == OnViolation.REPORT ? binder : binder.checkOnRead(true))
+          .read(null, type);
     } catch (JsonException e) {
-      throw new JsonbException(number + " isn't a number that can be read", e);
+      return null;
+    }
+  }
+
+  /**
+   * The tokens of the value that the parser is for.
+   *
+   * <p>Yasson has taken the first one already, Johnzon hasn't, and neither parser can say where it is.
+   * What follows tells it: a key or the end of an object can only be inside one, and after a whole
+   * value there is nothing more. So if the parser goes on with a value, that is read ahead. It is the
+   * first item of a list if something follows it.
+   */
+  private static final class Tokens implements TokenReader {
+    private final JsonParser in;
+    private final Queue<Ahead> ahead = new ArrayDeque<>();
+    private Token token;
+
+    /** What the token holds, if someone has asked for it: a name, a text or a number. */
+    private Object content;
+
+    /** How many objects and arrays of the value are open. */
+    private int open;
+
+    /** A token that was read before its turn. */
+    private record Ahead(Token token, Object content) {}
+
+    Tokens(JsonParser in) {
+      this.in = in;
+      if (!in.hasNext()) {
+        simple(in.getValue());
+        return;
+      }
+      Token first = token(in.next());
+      switch (first) {
+        case NAME, END_OBJECT -> enter(Token.START_OBJECT, first);
+        case END_ARRAY -> enter(Token.START_ARRAY, first);
+        default -> {
+          int inside = 0;
+          for (Token now = first; ; now = token(in.next())) {
+            ahead.add(new Ahead(now, content(now)));
+            inside += change(now);
+            if (inside == 0) {
+              break;
+            }
+          }
+          if (in.hasNext()) {
+            at(Token.START_ARRAY);
+          } else {
+            next();
+          }
+        }
+      }
+    }
+
+    private void enter(Token start, Token first) {
+      ahead.add(new Ahead(first, content(first)));
+      at(start);
+    }
+
+    private void simple(JsonValue value) {
+      switch (value.getValueType()) {
+        case STRING -> {
+          at(Token.STRING);
+          content = ((JsonString) value).getString();
+        }
+        case NUMBER -> {
+          at(Token.NUMBER);
+          content = Numbers.check(((JsonNumber) value).bigDecimalValue());
+        }
+        case TRUE -> at(Token.TRUE);
+        case FALSE -> at(Token.FALSE);
+        case NULL -> at(Token.NULL);
+        default -> throw new JsonbException("Unexpected " + value.getValueType());
+      }
+    }
+
+    private static Token token(Event event) {
+      return switch (event) {
+        case START_OBJECT -> Token.START_OBJECT;
+        case KEY_NAME -> Token.NAME;
+        case END_OBJECT -> Token.END_OBJECT;
+        case START_ARRAY -> Token.START_ARRAY;
+        case END_ARRAY -> Token.END_ARRAY;
+        case VALUE_STRING -> Token.STRING;
+        case VALUE_NUMBER -> Token.NUMBER;
+        case VALUE_TRUE -> Token.TRUE;
+        case VALUE_FALSE -> Token.FALSE;
+        case VALUE_NULL -> Token.NULL;
+      };
+    }
+
+    private static int change(Token token) {
+      return switch (token) {
+        case START_OBJECT, START_ARRAY -> 1;
+        case END_OBJECT, END_ARRAY -> -1;
+        default -> 0;
+      };
+    }
+
+    /** What the parser has for the token that it is at. */
+    private Object content(Token of) {
+      return switch (of) {
+        case NAME, STRING -> in.getString();
+        case NUMBER -> Numbers.check(in.getBigDecimal());
+        default -> null;
+      };
+    }
+
+    private Token at(Token now) {
+      open += change(now);
+      token = now;
+      content = null;
+      return now;
+    }
+
+    @Override
+    public Token next() {
+      Ahead first = ahead.poll();
+      if (first == null) {
+        return at(token(in.next()));
+      }
+      at(first.token);
+      content = first.content;
+      return token;
+    }
+
+    @Override
+    public void skipRest() {
+      while (open > 0) {
+        next();
+      }
+    }
+
+    @Override
+    public Token token() {
+      return token;
+    }
+
+    private Object content() {
+      if (content == null) {
+        content = content(token);
+      }
+      return content;
+    }
+
+    @Override
+    public String name() {
+      return (String) content();
+    }
+
+    @Override
+    public String text() {
+      return (String) content();
+    }
+
+    @Override
+    public BigDecimal number() {
+      return (BigDecimal) content();
+    }
+
+    @Override
+    public RuntimeException error(String message, Throwable cause) {
+      return new JsonbException(message, cause);
     }
   }
 }

@@ -8,6 +8,8 @@ import com.xiantrimble.schemabindery.runtime.OnViolation;
 import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.Validator;
 import com.xiantrimble.schemabindery.runtime.Violation;
+import jakarta.json.spi.JsonProvider;
+import jakarta.json.stream.JsonParser;
 import java.io.StringReader;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +61,29 @@ interface Parsing {
                 return new Result(read, reader.violations());
               }
             },
-            json -> gson.fromJson(json, JsonElement.class)));
+            json -> gson.fromJson(json, JsonElement.class)),
+        "Parsson",
+        jsonp(new org.eclipse.parsson.JsonProviderImpl()),
+        "Johnzon",
+        jsonp(new org.apache.johnzon.core.JsonProviderImpl()));
+  }
+
+  private static Parsing jsonp(JsonProvider provider) {
+    return of(
+        (json, validator, schema, onViolation) -> {
+          try (var parser =
+              new com.xiantrimble.schemabindery.jsonb.ValidatingParser(
+                  provider.createParser(new StringReader(json)), validator, schema, onViolation)) {
+            parser.next();
+            return new Result(parser.getValue(), parser.violations());
+          }
+        },
+        json -> {
+          try (JsonParser parser = provider.createParser(new StringReader(json))) {
+            parser.next();
+            return parser.getValue();
+          }
+        });
   }
 
   /** How a library reads with the check. */
