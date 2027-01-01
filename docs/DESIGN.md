@@ -370,8 +370,8 @@ made in Java.
 
 `Validator.validate` needs the whole value. `Validator.tokens` gives a `TokenValidator`, which takes one
 token at a time and finds the same problems. It knows no JSON library. An adapter puts it between the
-library's parser and what reads from it, as `ValidatingParser` does for Jackson and `ValidatingReader` for
-Gson. JSON-B has none yet.
+library's parser and what reads from it, as `ValidatingParser` does for Jackson and JSON-B and
+`ValidatingReader` for Gson.
 
 - **Nothing is held back.** Each token goes on as soon as it is checked. So a reader can have seen values
   of an object that turns out to be broken, and it is the failing parser that keeps it from being used.
@@ -490,7 +490,8 @@ Where the specifications leave room, this project does the following:
 
 - A value with a `oneOf` or `anyOf` is read into memory before it is bound, because the option can't be
   told from the first token. So is what has no Java type, and what doesn't fit its type and is kept.
-  With JSON-B it is the whole document for now.
+  Johnzon has the whole document in memory before it asks an adapter for anything. Yasson doesn't, but its
+  parser can't say whether it is at a list or at the first item of one. So that item is read ahead.
 - Checking while parsing takes a little longer than checking a value that is in memory anyway. It makes
   up for that in long documents.
 - The rules are checked by a validator of our own in `runtime`, with no
