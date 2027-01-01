@@ -1,16 +1,23 @@
 package com.xiantrimble.schemabindery.generator;
 
 import com.xiantrimble.schemabindery.runtime.JsonException;
+import java.io.File;
 import java.io.IOException;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 /** Runs the generator from the command line. */
 public final class Main {
   private static final String OUTPUT = "--output";
+  private static final String CLASSPATH = "--classpath";
 
   private Main() {}
 
@@ -22,6 +29,7 @@ public final class Main {
   static int run(String[] args) {
     Path output = Path.of("generated-sources");
     Path input = null;
+    List<URL> classpath = new ArrayList<>();
     Settings settings;
     try {
       Map<Setting, String> values = new EnumMap<>(Setting.class);
@@ -35,6 +43,8 @@ public final class Main {
           values.put(setting, setting.takesValue() ? next(args, i++) : setting.flagValue());
         } else if (args[i].equals(OUTPUT)) {
           output = Path.of(next(args, i++));
+        } else if (args[i].equals(CLASSPATH)) {
+          classpath.addAll(urls(next(args, i++)));
         } else if (args[i].startsWith("--") || input != null) {
           throw new IllegalArgumentException("Don't know what to do with " + args[i]);
         } else {
@@ -49,9 +59,10 @@ public final class Main {
       System.err.println(e.getMessage() + "\n\n" + usage());
       return 2;
     }
-    try {
+    try (URLClassLoader classes =
+        new URLClassLoader(classpath.toArray(URL[]::new), Main.class.getClassLoader())) {
       SchemaFolder.Result result =
-          new SchemaFolder(input, output, settings, StandardCharsets.UTF_8).generate();
+          new SchemaFolder(input, output, settings, StandardCharsets.UTF_8, classes).generate();
       result.conflicts().forEach(conflict -> System.err.println("Warning: " + conflict));
       System.out.println("Wrote " + result.files() + " files to " + output);
       return 0;
@@ -65,6 +76,18 @@ public final class Main {
       System.err.println(e.getMessage());
       return 1;
     }
+  }
+
+  private static List<URL> urls(String paths) {
+    List<URL> out = new ArrayList<>();
+    for (String path : paths.split(File.pathSeparator)) {
+      try {
+        out.add(Path.of(path).toUri().toURL());
+      } catch (MalformedURLException e) {
+        throw new IllegalArgumentException("Can't look for classes in " + path, e);
+      }
+    }
+    return out;
   }
 
   private static Setting setting(String flag) {
@@ -93,6 +116,10 @@ public final class Main {
 
             """);
     option(out, OUTPUT + " <folder>", "where the source goes (default: generated-sources)");
+    option(
+        out,
+        CLASSPATH + " <paths>",
+        "jars and folders with the classes of --uses, and with those that they need");
     for (Setting setting : Setting.values()) {
       option(
           out,

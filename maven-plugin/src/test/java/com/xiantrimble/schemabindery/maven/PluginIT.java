@@ -376,4 +376,179 @@ class PluginIT {
               project.path(module + "/target/classes/com/example/" + module + "/Schemas.class")));
     }
   }
+
+  /** Two modules: the schemas of the second refer to those of the first. */
+  private void linked(String people, String orders) throws Exception {
+    project.write(
+        "pom.xml",
+        """
+        <project xmlns="http://maven.apache.org/POM/4.0.0">
+          <modelVersion>4.0.0</modelVersion>
+          <groupId>com.example.linked</groupId>
+          <artifactId>all</artifactId>
+          <version>1</version>
+          <packaging>pom</packaging>
+          <modules><module>orders</module><module>people</module></modules>
+        </project>
+        """);
+    project.pom("people/", "people", "", GENERATE.formatted(people).replace("shop", "people"));
+    project.pom("orders/", "orders", "", GENERATE.formatted(orders).replace("shop", "orders"));
+    project.write(
+        "orders/pom.xml",
+        project
+            .read("orders/pom.xml")
+            .replaceFirst(
+                "<dependencies>",
+                """
+                <dependencies>
+                  <dependency>
+                    <groupId>com.example.linked</groupId>
+                    <artifactId>people</artifactId>
+                    <version>1</version>
+                  </dependency>
+                """));
+    for (String pom : List.of("people/pom.xml", "orders/pom.xml")) {
+      project.write(
+          pom,
+          project
+              .read(pom)
+              .replace("<groupId>com.example</groupId>", "<groupId>com.example.linked</groupId>"));
+    }
+    project
+        .write("people/src/main/json-schema/person.json", CUSTOMER)
+        .write(
+            "orders/src/main/json-schema/order.json",
+            """
+            {"type": "object", "properties": {"customer": {"$ref": "person.json"}}}
+            """)
+        .write(
+            "orders/src/main/json-schema/vip.json",
+            """
+            {"allOf": [{"$ref": "person.json"}], "properties": {"since": {"type": "integer"}}}
+            """);
+  }
+
+  private static final String USES = "<uses><package>com.example.people</package></uses>";
+
+  @Test
+  void aModuleUsesTheClassesOfAnother() throws Exception {
+    linked("<sharedInterfaces>true</sharedInterfaces>", USES);
+    project.write(
+        "orders/src/main/java/com/example/App.java",
+        """
+        package com.example;
+
+        import com.example.orders.OrderSchema.Order;
+        import com.example.orders.VipSchema.Vip;
+        import com.example.people.PersonSchema.Person;
+        import com.example.people.PersonSchema.PersonLike;
+        import com.xiantrimble.schemabindery.jackson3.SchemaModule;
+        import tools.jackson.databind.json.JsonMapper;
+
+        public class App {
+          public static void main(String[] args) {
+            JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule()).build();
+            Order order =
+                mapper.readValue("{\\"customer\\":{\\"name\\":\\"Ada\\"}}", Order.class);
+            Person customer = order.getCustomer();
+            PersonLike vip = mapper.readValue("{\\"name\\":\\"Bo\\",\\"since\\":7}", Vip.class);
+            System.out.println("Names: " + customer.getName() + " and " + vip.getName());
+            System.out.println("Again: " + mapper.writeValueAsString(order));
+          }
+        }
+        """);
+    String said = project.build("compile", "-T2");
+    assertTrue(said.contains("Generated 3 files from 2 schemas"), said);
+    assertEquals(
+        List.of(
+            "com/example/orders/OrderSchema.java",
+            "com/example/orders/Schemas.java",
+            "com/example/orders/VipSchema.java"),
+        project.files("orders/" + OUT));
+
+    said = project.build("compile");
+    assertEquals(2, said.split("Nothing changed, so").length - 1, said);
+
+    // A change over there reaches what is built on it here.
+    project.write(
+        "people/src/main/json-schema/person.json",
+        CUSTOMER.replace("{\"name\"", "{\"title\": {\"type\": \"string\"}, \"name\""));
+    project.build("compile");
+    assertTrue(
+        project.read("orders/" + OUT + "/com/example/orders/VipSchema.java").contains("getTitle"));
+
+    // Without the other module in the build its jar has to do.
+    project.build("install", "-DskipTests", "-pl", "people");
+    try {
+      said =
+          project.build(
+              "compile", "exec:java", "-Dexec.mainClass=com.example.App", "-f", "orders/pom.xml");
+      assertTrue(said.contains("Names: Ada and Bo"), said);
+      assertTrue(said.contains("Again: {\"customer\":{\"name\":\"Ada\"}}"), said);
+    } finally {
+      project.forget("com/example/linked");
+    }
+  }
+
+  @Test
+  void saysWhatALinkLacks() throws Exception {
+    linked("", "");
+    String said = project.fail("compile");
+    assertTrue(said.contains("leads to person.json, which isn't one of the documents"), said);
+
+    linked("", USES.replace("people", "persons"));
+    said = project.fail("compile");
+    assertTrue(
+        said.contains(
+            "There are no generated classes of the package com.example.persons to use. There is no"
+                + " class com.example.persons.Schemas"),
+        said);
+
+    linked("", USES);
+    said = project.fail("generate-sources");
+    assertTrue(
+        said.contains("run at least the compile phase")
+            || said.contains("There is no class com.example.people.Schemas"),
+        said);
+  }
+
+  @Test
+  void schemasOfTestsUseTheProjectsOwnClasses() throws Exception {
+    shop("");
+    project
+        .pom(
+            """
+            <executions>
+              <execution>
+                <id>shop</id>
+                <goals><goal>generate</goal></goals>
+                <configuration><packageName>com.example.shop</packageName></configuration>
+              </execution>
+              <execution>
+                <id>tests</id>
+                <goals><goal>generate-test</goal></goals>
+                <configuration>
+                  <packageName>com.example.samples</packageName>
+                  <uses><package>com.example.shop</package></uses>
+                </configuration>
+              </execution>
+            </executions>
+            """)
+        .write(
+            "src/test/json-schema/sample.json",
+            """
+            {"type": "object", "properties": {"order": {"$ref": "order.schema.json"}}}
+            """)
+        .write(
+            "src/test/java/com/example/Use.java",
+            """
+            package com.example;
+
+            class Use {
+              com.example.shop.OrderSchema.Order order =
+                  new com.example.samples.SampleSchema.Sample().getOrder();
+            }
+            """);
+    project.build("test-compile");
+  }
 }

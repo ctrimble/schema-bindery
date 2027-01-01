@@ -33,7 +33,11 @@ import javax.lang.model.SourceVersion;
  * schema leaves the names of the others alone.
  */
 final class Names {
+  /** The simple name of the class that lists the documents. */
+  static final String CATALOG = "Schemas";
+
   private final String basePackage;
+  private final Linked linked;
   private final Map<Key, ClassName> names = new HashMap<>();
   private final Map<Key, Key> containers = new HashMap<>();
 
@@ -54,8 +58,10 @@ final class Names {
       String basePackage,
       Collection<SchemaStore.Document> documents,
       Collection<Key> keys,
+      Linked linked,
       BiFunction<Location, String, String> options) {
     this.options = options;
+    this.linked = linked;
     this.basePackage = basePackage;
     Map<String, Key> whole = new HashMap<>();
     for (Key key : keys) {
@@ -83,6 +89,9 @@ final class Names {
   }
 
   ClassName of(Key key) {
+    if (linked.has(key.schema())) {
+      return linked.name(key);
+    }
     ClassName name = names.get(key);
     if (name == null) {
       throw new IllegalStateException("No name for " + key);
@@ -248,7 +257,7 @@ final class Names {
 
   /** Where the class that lists the documents goes. No document's class ends like that. */
   ClassName catalog() {
-    return ClassName.get(basePackage, "Schemas");
+    return ClassName.get(basePackage, CATALOG);
   }
 
   // Nested types

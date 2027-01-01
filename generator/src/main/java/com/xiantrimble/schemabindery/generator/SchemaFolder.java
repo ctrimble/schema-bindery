@@ -57,6 +57,7 @@ public final class SchemaFolder {
   private final Path output;
   private final Settings settings;
   private final Charset encoding;
+  private final ClassLoader classes;
 
   /**
    * Prepares a run.
@@ -66,6 +67,21 @@ public final class SchemaFolder {
    * @param encoding how to write the source
    */
   public SchemaFolder(Path schemas, Path output, Settings settings, Charset encoding) {
+    this(schemas, output, settings, encoding, SchemaFolder.class.getClassLoader());
+  }
+
+  /**
+   * Prepares a run that can use classes which were generated before.
+   *
+   * @param schemas the folder with the schemas
+   * @param output the folder for the source. It is made if it isn't there.
+   * @param encoding how to write the source
+   * @param classes where the classes of {@link Settings#uses} are, with what they need. It has to
+   *     get this library's own annotations from the same place as this class.
+   */
+  public SchemaFolder(
+      Path schemas, Path output, Settings settings, Charset encoding, ClassLoader classes) {
+    this.classes = classes;
     this.schemas = schemas;
     this.output = output.toAbsolutePath().normalize();
     this.settings = settings;
@@ -164,10 +180,19 @@ public final class SchemaFolder {
     return out;
   }
 
+  private List<Class<?>> used() {
+    List<Class<?>> out = new ArrayList<>();
+    for (String name : settings.uses()) {
+      out.add(Linked.catalog(name, classes));
+    }
+    return out;
+  }
+
   private record Generated(Map<String, byte[]> files, List<String> conflicts) {}
 
   private Generated generate(Map<String, byte[]> documents) {
     Generator generator = new Generator(settings.options());
+    used().forEach(generator::use);
     documents.forEach(
         (name, content) -> {
           try {
@@ -320,6 +345,9 @@ public final class SchemaFolder {
             JsonSchema.class,
             com.palantir.javapoet.JavaFile.class)) {
       tools.add(tool(tool));
+    }
+    if (!settings.uses().isEmpty()) {
+      digest.update(new Linked(used()).summary().getBytes(StandardCharsets.UTF_8));
     }
     tools.forEach(tool -> digest.update((tool + "\n").getBytes(StandardCharsets.UTF_8)));
     documents.forEach(

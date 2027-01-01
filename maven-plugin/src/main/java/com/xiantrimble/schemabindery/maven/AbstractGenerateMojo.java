@@ -7,6 +7,8 @@ import com.xiantrimble.schemabindery.generator.Settings;
 import com.xiantrimble.schemabindery.runtime.JsonException;
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -19,14 +21,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.model.PluginExecution;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.project.DefaultDependencyResolutionRequest;
+import org.apache.maven.project.DependencyResolutionException;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.project.ProjectDependenciesResolver;
+import org.eclipse.aether.graph.Dependency;
 
 /** What both goals have in common. */
 abstract class AbstractGenerateMojo extends AbstractMojo {
@@ -37,6 +45,11 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
 
   @Parameter(defaultValue = "${mojoExecution}", readonly = true, required = true)
   private MojoExecution execution;
+
+  @Parameter(defaultValue = "${session}", readonly = true, required = true)
+  private MavenSession session;
+
+  @Component private ProjectDependenciesResolver dependencies;
 
   /** What each run wrote is remembered here, so that the next one knows what to do. */
   @Parameter(
@@ -91,6 +104,22 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   private String builders;
 
   /**
+   * The packages of classes that the plugin generated in other modules, or that are in a jar this
+   * project depends on. The schemas here can refer to the ones those were made from, and get those
+   * classes.
+   */
+  @Parameter(property = "schemaBindery.uses")
+  private List<String> uses;
+
+  /**
+   * Whether the class of every document and definition gets an interface with its getters, such as
+   * <code>PersonLike</code>, so that classes in other modules can share it. Without it only the
+   * classes that others here build on have one.
+   */
+  @Parameter(property = "schemaBindery.sharedInterfaces")
+  private Boolean sharedInterfaces;
+
+  /**
    * Whether the build fails if a schema or a property can never match. It goes on with a warning if
    * this is left out.
    */
@@ -117,6 +146,12 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
   /** Where the schemas are if nothing else is said. */
   abstract String usualSchemas();
 
+  /** The scopes of the dependencies that the classes are compiled with. */
+  abstract Set<String> scopes();
+
+  /** The folders with classes of this project that are compiled before. */
+  abstract List<String> compiled(MavenProject project);
+
   /** Has the folder compiled with the project's own source. */
   abstract void compile(MavenProject project, String folder);
 
@@ -128,7 +163,7 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
     }
     Path schemas = schemas().toPath();
     Path output = output().toPath();
-    try {
+    try (URLClassLoader classes = classes()) {
       forgetOldRuns();
       if (!Files.isDirectory(schemas)) {
         String message = "There is no folder " + shown(schemas);
@@ -141,7 +176,8 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
       Path record = record(execution.getGoal(), execution.getExecutionId());
       List<Path> runs = runs();
       SchemaFolder.Result result =
-          new SchemaFolder(schemas, output, settings(), charset()).update(record, runs);
+          new SchemaFolder(schemas, output, settings(), charset(), classes)
+              .update(record, runs);
       runs.add(record);
       result.conflicts().forEach(getLog()::warn);
       report(result, output);
@@ -160,6 +196,36 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
     } catch (IOException e) {
       throw new MojoExecutionException("Can't generate classes from " + shown(schemas), e);
     }
+  }
+
+  /**
+   * The classes to use. The dependencies are only looked for when that is asked for, because a build
+   * that stops before it compiles may not have those of other modules.
+   */
+  private URLClassLoader classes() throws IOException, MojoExecutionException {
+    List<URL> places = new ArrayList<>();
+    if (uses != null && !uses.isEmpty()) {
+      for (String folder : compiled(project)) {
+        places.add(Path.of(folder).toUri().toURL());
+      }
+      DefaultDependencyResolutionRequest request =
+          new DefaultDependencyResolutionRequest(project, session.getRepositorySession());
+      request.setResolutionFilter(
+          (node, parents) ->
+              node.getDependency() == null || scopes().contains(node.getDependency().getScope()));
+      try {
+        for (Dependency dependency : dependencies.resolve(request).getResolvedDependencies()) {
+          places.add(dependency.getArtifact().getFile().toURI().toURL());
+        }
+      } catch (DependencyResolutionException e) {
+        throw new MojoExecutionException(
+            "Can't get the dependencies with the classes of " + String.join(", ", uses)
+                + ". If one is a module of this build, run at least the compile phase",
+            e);
+      }
+    }
+    return new URLClassLoader(
+        places.toArray(URL[]::new), SchemaFolder.class.getClassLoader());
   }
 
   private void report(SchemaFolder.Result result, Path output) {
@@ -202,6 +268,8 @@ abstract class AbstractGenerateMojo extends AbstractMojo {
       case VALIDATION -> validation;
       case STYLE -> style;
       case BUILDERS -> builders;
+      case USES -> uses == null || uses.isEmpty() ? null : String.join(",", uses);
+      case SHARED_INTERFACES -> sharedInterfaces;
       case FAIL_ON_CONFLICT -> failOnConflict;
       case STRICT_TYPES -> strictTypes;
     };

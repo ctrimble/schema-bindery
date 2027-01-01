@@ -1,6 +1,8 @@
 package com.xiantrimble.schemabindery.maven;
 
 import java.io.File;
+import java.util.List;
+import java.util.Set;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -47,6 +49,16 @@ public final class GenerateTestMojo extends AbstractGenerateMojo {
   @Override
   String usualSchemas() {
     return SCHEMAS;
+  }
+
+  @Override
+  Set<String> scopes() {
+    return Set.of("compile", "provided", "system", "runtime", "test");
+  }
+
+  @Override
+  List<String> compiled(MavenProject project) {
+    return List.of(project.getBuild().getOutputDirectory());
   }
 
   @Override

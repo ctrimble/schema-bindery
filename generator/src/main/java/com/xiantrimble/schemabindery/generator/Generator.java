@@ -11,6 +11,8 @@ import com.xiantrimble.schemabindery.runtime.JsonException;
 import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +29,7 @@ import java.util.TreeMap;
 public final class Generator {
   private final Options options;
   private final Map<String, Object> documents = new TreeMap<>();
+  private final List<Class<?>> uses = new ArrayList<>();
 
   /** Creates a generator. */
   public Generator(Options options) {
@@ -53,17 +56,29 @@ public final class Generator {
   }
 
   /**
+   * Uses classes that were generated before, for instance in another module. The documents here can
+   * refer to the ones those were made from, by the same addresses, and get those classes. Where both
+   * have a document with the same address, this set's own counts.
+   *
+   * @param catalog the class that lists them, usually named {@code Schemas}
+   */
+  public Generator use(Class<?> catalog) {
+    uses.add(catalog);
+    return this;
+  }
+
+  /**
    * Finds rules that can't all hold: schemas that nothing can match, and properties that can never
    * be there. The files are the same whether there are any or not.
    *
    * <p>Only what is certain is here. The order depends on nothing but the documents.
    */
   public List<Conflict> conflicts() {
-    return new Conflicts(store()).find();
+    return new Conflicts(store(new Linked(uses))).find();
   }
 
-  private SchemaStore store() {
-    SchemaStore store = new SchemaStore(options.defaultDraft());
+  private SchemaStore store(Linked linked) {
+    SchemaStore store = new SchemaStore(options.defaultDraft(), linked.stores());
     documents.forEach(store::add);
     List<String> broken = store.brokenReferences();
     if (!broken.isEmpty()) {
@@ -76,17 +91,26 @@ public final class Generator {
 
   /** Generates the files, sorted by path. */
   public List<GeneratedFile> generate() {
-    SchemaStore store = store();
-    Shapes shapes = new Shapes(store, options);
-    Map<Key, Object> plans = plan(store, shapes);
+    Linked linked = new Linked(uses);
+    if (linked.stores().containsKey(options.basePackage())) {
+      throw new JsonException(
+          "The classes to use are in the package " + options.basePackage()
+              + " too. Each set needs a package of its own");
+    }
+    SchemaStore store = store(linked);
+    Shapes shapes = new Shapes(store, options, linked);
+    Map<Key, Object> plans = plan(store, shapes, linked);
+    List<Key> own =
+        plans.keySet().stream().filter(key -> !linked.has(key.schema())).toList();
     Names names =
         new Names(
             options.basePackage(),
             store.documents(),
-            plans.keySet(),
+            own,
+            linked,
             (at, pointer) -> option(store, shapes, at, pointer));
     Map<Location, Key> whole = new LinkedHashMap<>();
-    plans.keySet().stream().filter(key -> !key.part()).forEach(key -> whole.put(key.schema(), key));
+    own.stream().filter(key -> !key.part()).forEach(key -> whole.put(key.schema(), key));
     Map<String, Key> byPlace = new LinkedHashMap<>();
     whole.forEach((location, key) -> byPlace.put(location.toString(), key));
     Metadata metadata =
@@ -95,7 +119,7 @@ public final class Generator {
               Key key = byPlace.get(at.document().uri() + "#" + pointer);
               return key == null ? null : names.reference(key);
             });
-    return new SourceWriter(options, store, shapes, plans, names, metadata).write();
+    return new SourceWriter(options, store, shapes, plans, names, metadata, linked).write();
   }
 
   /** A word for the alternative at a pointer into the document around a schema. */
@@ -110,24 +134,37 @@ public final class Generator {
 
   /** The version each document is read as. */
   public Map<String, Draft> drafts() {
-    SchemaStore store = new SchemaStore(options.defaultDraft());
+    SchemaStore store = new SchemaStore(options.defaultDraft(), new Linked(uses).stores());
     documents.forEach(store::add);
     Map<String, Draft> out = new TreeMap<>();
     store.documents().forEach(d -> out.put(d.uri(), d.location().dialect().draft()));
     return out;
   }
 
-  /** Finds every type that needs a class, starting from the documents and their definitions. */
-  private static Map<Key, Object> plan(SchemaStore store, Shapes shapes) {
+  /**
+   * Finds every type that needs a class, starting from the documents and their definitions. Of the
+   * types that have one elsewhere, those that a class here builds on are in it too.
+   */
+  private Map<Key, Object> plan(SchemaStore store, Shapes shapes, Linked linked) {
     Map<Key, Object> plans = new LinkedHashMap<>();
     Deque<Key> todo = new ArrayDeque<>();
     for (SchemaStore.Document document : store.documents()) {
-      todo.add(shapes.rootClass(document.location()).key());
-      definitions(store, shapes, document.location(), todo);
+      Key root = shapes.rootClass(document.location()).key();
+      todo.add(root);
+      List<Key> definitions = new ArrayList<>(List.of(root));
+      definitions(store, shapes, document.location(), definitions, todo);
+      if (options.sharedInterfaces()) {
+        definitions.stream()
+            .filter(key -> key.form() == Form.OBJECT && !key.part() && !linked.has(key.schema()))
+            .forEach(key -> todo.add(new Key(key.schema(), Form.SHARED, true)));
+      }
     }
     while (!todo.isEmpty()) {
       Key key = todo.remove();
       if (plans.containsKey(key)) {
+        continue;
+      }
+      if (linked.has(key.schema())) {
         continue;
       }
       switch (key.form()) {
@@ -137,6 +174,7 @@ public final class Generator {
           for (Generated base : plan.bases()) {
             todo.add(base.key());
             todo.add(new Key(base.key().schema(), Form.SHARED, true));
+            planLinked(base.key(), shapes, linked, plans);
           }
           plan.members().forEach(member -> need(member.type(), todo));
           plan.matching().forEach(matching -> need(matching.value(), todo));
@@ -172,21 +210,34 @@ public final class Generator {
     return plans;
   }
 
+  /** What a class elsewhere has as members, and the ones it builds on. */
+  private static void planLinked(Key key, Shapes shapes, Linked linked, Map<Key, Object> plans) {
+    if (linked.has(key.schema()) && !plans.containsKey(key)) {
+      Shapes.ObjectPlan plan = shapes.objectPlan(key);
+      plans.put(key, plan);
+      plan.bases().forEach(base -> planLinked(base.key(), shapes, linked, plans));
+    }
+  }
+
   /** Definitions get their types even when nothing in the documents refers to them. */
   private static void definitions(
-      SchemaStore store, Shapes shapes, Location at, Deque<Key> todo) {
+      SchemaStore store, Shapes shapes, Location at, List<Key> direct, Collection<Key> todo) {
     if (at.map() == null) {
       return;
     }
     for (String keyword : List.of("$defs", "definitions")) {
       for (Location definition : Facts.named(store, at, keyword).values()) {
-        need(shapes.typeOf(definition), todo);
-        definitions(store, shapes, definition, todo);
+        JavaType type = shapes.typeOf(definition);
+        need(type, todo);
+        if (type instanceof Generated generated && generated.key().schema().equals(definition)) {
+          direct.add(generated.key());
+        }
+        definitions(store, shapes, definition, direct, todo);
       }
     }
   }
 
-  private static void need(JavaType type, Deque<Key> todo) {
+  private static void need(JavaType type, Collection<Key> todo) {
     if (type instanceof Generated generated) {
       todo.add(generated.key());
     } else if (type instanceof ListOf list) {

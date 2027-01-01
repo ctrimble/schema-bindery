@@ -1,6 +1,7 @@
 package com.xiantrimble.schemabindery.generator;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -8,8 +9,15 @@ import java.util.Map;
  *
  * @param options what to generate
  * @param failOnConflict whether rules that can't all hold are an error
+ * @param uses the packages of classes that were generated elsewhere, for the schemas that these
+ *     refer to
  */
-public record Settings(Options options, boolean failOnConflict) {
+public record Settings(Options options, boolean failOnConflict, List<String> uses) {
+  /** Settings for schemas that only refer to each other. */
+  public Settings(Options options, boolean failOnConflict) {
+    this(options, failOnConflict, List.of());
+  }
+
   /**
    * Reads settings from text.
    *
@@ -30,6 +38,6 @@ public record Settings(Options options, boolean failOnConflict) {
   }
 
   Settings with(Options other) {
-    return new Settings(other, failOnConflict);
+    return new Settings(other, failOnConflict, uses);
   }
 }

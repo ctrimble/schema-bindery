@@ -71,6 +71,8 @@ The generator's own command line has the same ones.
 | `validation` | `--validation` | `true` adds the constraint for [Jakarta Validation](#with-jakarta-validation). |
 | `failOnConflict` | `--fail-on-conflict` | `true` makes conflicts an error. |
 | `strictTypes` | `--strict-types` | `true` picks only types that fit every value a schema allows. |
+| `uses` | `--uses`, `--classpath` | The packages of classes that [another module](#schemas-of-another-module) has. |
+| `sharedInterfaces` | `--shared-interfaces` | `true` gives the class of every document and definition an interface, such as `PersonLike`, that classes in other modules can share. |
 | `encoding` | always UTF-8 | The encoding of the source. The default is `project.build.sourceEncoding`. |
 | `skip` | | `true` does nothing. |
 
@@ -121,9 +123,56 @@ for the tests. It reads `src/test/json-schema`, and its classes are only on the 
 </executions>
 ```
 
-The plugin can stand in a parent `pom.xml`. Modules without the folder get no classes, and modules can
-build in parallel with `-T`. References between schemas stay inside one execution's folder: classes in one
-module can't refer to those of another yet.
+The plugin can stand in a parent `pom.xml`, under `pluginManagement` if each module has a package of its
+own. Modules without the folder get no classes, and modules can build in parallel with `-T`.
+
+### Schemas of another module
+
+The schemas of one module can refer to those of another, and get the classes that are there. Say you have
+`person.json` in a module `people`, and this `order.json` in a module `orders`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "customer": {"$ref": "person.json"}
+  }
+}
+```
+
+`orders` needs `people` as a dependency, and the package of its classes:
+
+```xml
+<dependency>
+  <groupId>com.example</groupId>
+  <artifactId>people</artifactId>
+  <version>1.0</version>
+</dependency>
+```
+
+```xml
+<configuration>
+  <packageName>com.example.orders</packageName>
+  <uses>
+    <package>com.example.people</package>
+  </uses>
+</configuration>
+```
+
+`Order.getCustomer()` then returns a `com.example.people.PersonSchema.Person`, and there is no second
+`Person`. Reading, checking and getting the schemas back work across the two. `people` can be a module of
+the same build or a jar from a repository. It needs nothing but its classes.
+
+- **Addresses**: a `$ref` is the path in the other module's schema folder, or the document's `$id`. If both
+  modules have a document at the same address, each one's own schemas mean its own.
+- **`allOf`**: a class can build on one from the other module. To have them share an interface too, set
+  `<sharedInterfaces>true</sharedInterfaces>` in `people`. Then `Employee` is a `PersonLike`.
+- **Settings** can differ. Only a shared interface needs the same `style` on both sides.
+- **Phase**: in a build of several modules, run `mvn compile` or a later phase, since the classes of
+  `people` have to be there.
+- **Tests**: `generate-test` can use the classes of its own module the same way.
+- **One direction**: two modules can't refer to each other. Neither can two executions of `generate` in one
+  module. Put such schemas in one folder.
 
 ### Without Maven
 
