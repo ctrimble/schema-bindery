@@ -1,0 +1,18 @@
+---
+/** A class that the plugin generated in one of the projects in `projects/`, shortened for reading. */
+import { Code } from '@astrojs/starlight/components';
+import { fileName } from '../data/examples';
+import projects from '../generated/projects.json';
+import LeftOut from './LeftOut.astro';
+
+interface Props {
+  of: keyof typeof projects.generated;
+}
+
+const file = projects.generated[Astro.props.of];
+---
+
+<div class="use">
+  <Code code={file.short} lang="java" title={fileName(file.path)} />
+  <LeftOut files={[file]} />
+</div>

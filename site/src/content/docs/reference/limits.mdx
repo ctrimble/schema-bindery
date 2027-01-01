@@ -9,7 +9,8 @@ tableOfContents: false
 - **Draft 3 and earlier.**
 - **Other JSON libraries than Jackson 2 and 3 and Gson.** JSON-B is planned.
 - **Other build tools than Maven.** They can run [the command line](../../reference/options/).
-- **Schemas in another module.** A reference has to stay in [one folder](../../reference/maven-plugin/#several-modules).
+- **Modules that refer to each other.** One Maven module can [use the classes of
+  another](../../reference/several-modules/), but only in one direction.
 - **Java types for formats.** A `date` is a `String`, not a `LocalDate`.
 - **Downloading.** Every document that a reference leads to has to be among the input files.
 - **Keys that appear twice** in one JSON object. Such a file is refused, since JSON readers disagree
