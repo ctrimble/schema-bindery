@@ -7,14 +7,25 @@ tableOfContents: false
 ## Not supported
 
 - **Draft 3 and earlier.**
-- **Other JSON libraries than Jackson 2 and 3 and Gson.** JSON-B is planned.
+- **Other JSON libraries than Jackson 2 and 3, Gson and JSON-B.**
 - **Other build tools than Maven.** They can run [the command line](../../reference/options/).
 - **Modules that refer to each other.** One Maven module can [use the classes of
   another](../../reference/several-modules/), but only in one direction.
 - **Java types for formats.** A `date` is a `String`, not a `LocalDate`.
 - **Downloading.** Every document that a reference leads to has to be among the input files.
 - **Keys that appear twice** in one JSON object. Such a file is refused, since JSON readers disagree
-  about what it means.
+  about what it means. Only [Johnzon](#json-b) takes the last of the two.
+
+## JSON-B
+
+The adapter needs JSON-B 3.0. It is tested with Yasson 3.0 and Apache Johnzon 2.2, which don't ask an
+adapter for everything:
+
+- **An enum as the whole document** can't be read by either. They look for a Java constant with the name in
+  the JSON. The enum's own `of` finds the right one.
+- **Johnzon only asks for JSON objects.** An enum, a tuple or another class that isn't an object in JSON works
+  inside the generated classes, but not as a member of a class of your own. Johnzon even writes such an enum
+  by its Java name, without an error.
 
 ## Weaker in Java than in the schema
 

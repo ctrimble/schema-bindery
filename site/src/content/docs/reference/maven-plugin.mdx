@@ -37,6 +37,16 @@ Then register `SchemaAdapterFactory` with every `Gson` that reads or writes the 
 gives no error, but it loses values and writes the names of private fields. [Getting
 started](../../start/getting-started/#with-gson) shows both.
 
+## For JSON-B
+
+In a project with JSON-B, set `jackson` to `false` and `jsonb` to `true`, and use the artifact
+`schema-bindery-jsonb`:
+
+<ProjectFile path="jsonb/pom.xml" part="<configuration>" />
+
+Then register `SchemaDeserializer` and `SchemaSerializer` with every `Jsonb` that reads or writes the
+classes. [Getting started](../../start/getting-started/#with-json-b) shows how.
+
 ## Several packages
 
 Each execution makes one package from one folder, and can have settings of its own. So this project has

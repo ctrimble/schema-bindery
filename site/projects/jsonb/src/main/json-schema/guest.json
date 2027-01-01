@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "first-name": {
+      "type": "string"
+    },
+    "seats": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": ["first-name"]
+}

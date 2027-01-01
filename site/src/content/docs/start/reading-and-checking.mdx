@@ -38,8 +38,8 @@ An object that breaks a rule isn't written, until it is repaired:
 
 ## Change what is refused
 
-A `Binder` holds the settings. Give one to the module for Jackson, or to the
-factory for Gson:
+A `Binder` holds the settings. Give one to the module for Jackson, to the
+factory for Gson, or to both halves of the adapter for JSON-B:
 
 | Setting | What it does |
 |---|---|
@@ -52,7 +52,8 @@ problems:
 
 <Use name="refusing-on-reading" />
 
-Gson throws a `JsonParseException` or, on writing, a `JsonIOException`, with the same cause.
+Gson throws a `JsonParseException` or, on writing, a `JsonIOException`, with the same cause. JSON-B throws
+a `JsonbException`.
 
 ## Without the module
 
@@ -61,4 +62,4 @@ rules are checked, what doesn't fit isn't kept, and an explicit `null` is left o
 the module, such as one for a tuple, fails with a message that says so.
 
 Gson always needs [its factory](../../start/getting-started/#with-gson). Without it there is no error, but
-values are lost.
+values are lost. The same goes for JSON-B and [its adapter](../../start/getting-started/#with-json-b).

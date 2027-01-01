@@ -29,7 +29,7 @@ A Maven plugin makes the classes on every build. You need Java 17 or later and M
    <ProjectFile path="shop/pom.xml" mark={['<dependency>', '<plugin>']} />
 
    For Jackson 2 the artifact is `schema-bindery-jackson2`. The generated classes are the same for both.
-   [Gson](#with-gson) needs one more line.
+   [Gson](#with-gson) and [JSON-B](#with-json-b) need a line or two more.
 
 3. Put your schemas in `src/main/json-schema`. The plugin reads every `.json` file under it. A
    reference from one file to another is a relative path, such as `common/customer.json`.
@@ -96,6 +96,37 @@ writes names that aren't in the schema. The same program with `new Gson()` print
 <ProjectOutput of="withoutFactory" />
 
 </Aside>
+
+## With JSON-B
+
+JSON-B is the standard of Jakarta EE. Take the artifact `schema-bindery-jsonb`, and an implementation if
+your server doesn't bring one. This one is Yasson:
+
+<ProjectFile path="jsonb/pom.xml" part="<dependencies>" />
+
+Then turn off Jackson's annotations, and turn on `jsonb`. The classes implement the interface `SchemaValue`
+then, by which JSON-B finds their adapter.
+
+<ProjectFile path="jsonb/pom.xml" part="<configuration>" />
+
+Register both halves of the adapter when you make the `Jsonb`. The schema is the same as for Gson:
+
+<ProjectFile path="jsonb/src/main/java/com/example/App.java" />
+
+This prints:
+
+<ProjectOutput of="jsonb" />
+
+<Aside type="caution" title="Don't forget the setting or the adapter">
+
+Without one of them there is no error. JSON-B then goes by the getters of a class, so it loses values and
+writes names that aren't in the schema. The same program with `JsonbBuilder.create()` prints:
+
+<ProjectOutput of="withoutAdapter" />
+
+</Aside>
+
+[Limits](../../reference/limits/#json-b) says what JSON-B doesn't ask an adapter for.
 
 ## Without the plugin
 
