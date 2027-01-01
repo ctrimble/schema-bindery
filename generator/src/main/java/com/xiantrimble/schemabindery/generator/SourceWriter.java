@@ -34,6 +34,7 @@ import com.xiantrimble.schemabindery.generator.JavaType.Scalar;
 import com.xiantrimble.schemabindery.runtime.Immutable;
 import com.xiantrimble.schemabindery.runtime.Mutable;
 import com.xiantrimble.schemabindery.runtime.Json;
+import com.xiantrimble.schemabindery.runtime.JsonException;
 import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.SchemaStore.Location;
 import java.math.BigDecimal;
@@ -63,6 +64,7 @@ final class SourceWriter {
   private final Map<Key, Object> plans;
   private final Names names;
   private final Metadata metadata;
+  private final Linked linked;
   private final ClassName catalog;
   private final boolean records;
 
@@ -75,6 +77,9 @@ final class SourceWriter {
   /** The interfaces that some other class shares. */
   private final Set<Key> sharing = new HashSet<>();
 
+  /** Whether what builds on a class from elsewhere can share the interface it has there. */
+  private final Map<Key, Boolean> sharedElsewhere = new HashMap<>();
+
   private final Map<Key, List<Key>> nested = new HashMap<>();
 
   /** The type that carries the keywords of a schema. */
@@ -86,27 +91,44 @@ final class SourceWriter {
       Shapes shapes,
       Map<Key, Object> plans,
       Names names,
-      Metadata metadata) {
+      Metadata metadata,
+      Linked linked) {
     this.options = options;
     this.store = store;
     this.shapes = shapes;
     this.plans = plans;
     this.names = names;
     this.metadata = metadata;
+    this.linked = linked;
     this.catalog = names.catalog();
     this.records = options.style() == Style.RECORDS;
-    plans.keySet().stream().filter(key -> !key.part()).forEach(key -> whole.put(key.schema(), key));
+    plans.keySet().stream()
+        .filter(key -> !key.part() && !linked.has(key.schema()))
+        .forEach(key -> whole.put(key.schema(), key));
   }
 
   List<GeneratedFile> write() {
+    for (Key key : plans.keySet()) {
+      if (linked.has(key.schema())) {
+        sharedElsewhere.put(key, fits(key));
+      }
+    }
     List<Key> keys = new ArrayList<>(plans.keySet());
+    keys.removeIf(key -> linked.has(key.schema()));
+    checkNamesAreFree();
     keys.sort(Comparator.comparing(key -> names.of(key).toString()));
     for (Key key : keys) {
       for (Key base : bases(key)) {
         // A class that is too large for a record has other getters, and so has what builds on it.
-        if (isRecord(base) == records) {
+        if (!linked.has(base.schema()) && isRecord(base) == records) {
           sharing.add(sharedKey(base));
         }
+      }
+      if (options.sharedInterfaces()
+          && key.form() == Form.SHARED
+          && names.containerOf(key) == null
+          && isRecord(new Key(key.schema(), Form.OBJECT, false)) == records) {
+        sharing.add(key);
       }
     }
     keys.removeIf(key -> key.form() == Form.SHARED && !sharing.contains(key));
@@ -138,6 +160,20 @@ final class SourceWriter {
     files.add(file(catalog.packageName(), catalogType()));
     files.sort(Comparator.comparing(GeneratedFile::path));
     return files;
+  }
+
+  /** Java takes only one of two classes with the same name, so no other set may have these. */
+  private void checkNamesAreFree() {
+    Set<String> theirs = new HashSet<>();
+    linked.documents().forEach(type -> theirs.add(type.getName()));
+    for (SchemaStore.Document document : store.documents()) {
+      ClassName name = names.of(document);
+      if (theirs.contains(name.canonicalName())) {
+        throw new JsonException(
+            document.uri() + " gives a class " + name.canonicalName()
+                + ", and the classes to use have one of the same name");
+      }
+    }
   }
 
   /** The class around all the types of a document. */
@@ -208,13 +244,19 @@ final class SourceWriter {
     for (SchemaStore.Document document : store.documents()) {
       documents.add(CodeBlock.of("$T.class", names.of(document)));
     }
+    AnnotationSpec.Builder annotation =
+        AnnotationSpec.builder(Catalog.class)
+            .addMember("value", "{\n$L\n}", CodeBlock.join(documents, ",\n"));
+    for (Class<?> other : linked.catalogs()) {
+      annotation.addMember("uses", "$T.class", other);
+    }
+    if (options.strictTypes()) {
+      annotation.addMember("strictTypes", "true");
+    }
     return TypeSpec.classBuilder(catalog)
         .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
         .addJavadoc("Lists the schema documents that the classes of this set were made from.\n")
-        .addAnnotation(
-            AnnotationSpec.builder(Catalog.class)
-                .addMember("value", "{\n$L\n}", CodeBlock.join(documents, ",\n"))
-                .build())
+        .addAnnotation(annotation.build())
         .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
         .build();
   }
@@ -230,6 +272,7 @@ final class SourceWriter {
       for (Shapes.Branch branch : branches(key)) {
         if (branch.type() instanceof Generated generated
             && generated.form() != Form.UNION
+            && !linked.has(generated.key().schema())
             && names.of(generated.key()).packageName().equals(names.of(key).packageName())
             && !dependsOn(key, generated.key(), new HashSet<>())) {
           interfaces.computeIfAbsent(generated.key(), k -> new LinkedHashSet<>()).add(key);
@@ -332,6 +375,37 @@ final class SourceWriter {
     return out;
   }
 
+  /**
+   * The interfaces that a class shares with one it builds on. If that is from elsewhere and has none
+   * that fits, they are those of the classes that it builds on itself.
+   */
+  private List<Key> sharedWith(Key base) {
+    if (sharedElsewhere.getOrDefault(base, true)) {
+      return List.of(sharedKey(base));
+    }
+    return bases(base).stream().flatMap(other -> sharedWith(other).stream()).distinct().toList();
+  }
+
+  /**
+   * Whether the interface of a class from elsewhere asks for the getters that a class here has. It
+   * doesn't if only one of them is a record, or if that class was made by another version.
+   */
+  private boolean fits(Key base) {
+    Map<String, TypeName> theirs = linked.sharedMethods(base.schema());
+    if (theirs == null) {
+      return false;
+    }
+    Map<String, TypeName> ours = new HashMap<>();
+    for (Named named : named(base)) {
+      ours.put(getter(named), typeName(named.member().type()));
+    }
+    return ours.equals(theirs);
+  }
+
+  private String getter(Named named) {
+    return records ? named.name() : "get" + Names.capital(named.name());
+  }
+
   /** Adds the interfaces that a class shares with the ones it builds on, and they with it. */
   private void share(Key key, TypeSpec.Builder out) {
     if (isRecord(key) != records) {
@@ -340,8 +414,14 @@ final class SourceWriter {
     if (sharing.contains(sharedKey(key))) {
       out.addSuperinterface(names.of(sharedKey(key)));
     } else {
-      bases(key).forEach(base -> out.addSuperinterface(names.of(sharedKey(base))));
+      shared(bases(key)).forEach(base -> out.addSuperinterface(names.of(base)));
     }
+  }
+
+  private Set<Key> shared(List<Key> bases) {
+    Set<Key> out = new LinkedHashSet<>();
+    bases.forEach(base -> out.addAll(sharedWith(base)));
+    return out;
   }
 
   @SuppressWarnings("unchecked")
@@ -1544,23 +1624,23 @@ final class SourceWriter {
   /** The properties of one type that others build on with {@code allOf}. */
   private TypeSpec.Builder shared(Key key) {
     Shapes.ObjectPlan plan = (Shapes.ObjectPlan) plans.get(key);
-    ClassName type = names.of(new Key(key.schema(), Form.OBJECT, false));
+    ClassName self = names.of(new Key(key.schema(), Form.OBJECT, false));
     TypeSpec.Builder out =
         TypeSpec.interfaceBuilder(names.of(key))
-            .addJavadoc("What {@link $T} shares with the types that build on it.\n", type)
+            .addJavadoc("What {@link $T} shares with the types that build on it.\n", self)
             .addAnnotation(origin(key.schema()).addMember("shared", "true").build());
     Map<String, Set<JavaType>> above = new HashMap<>();
-    for (Key base : bases(key)) {
-      out.addSuperinterface(names.of(sharedKey(base)));
-      for (Shapes.Member member : ((Shapes.ObjectPlan) plans.get(base)).members()) {
+    for (Key base : shared(bases(key))) {
+      out.addSuperinterface(names.of(base));
+      Key type = new Key(base.schema(), Form.OBJECT, false);
+      for (Shapes.Member member : ((Shapes.ObjectPlan) plans.get(type)).members()) {
         above.computeIfAbsent(member.name(), name -> new HashSet<>()).add(member.type());
       }
     }
     for (Named named : named(key)) {
       if (!Set.of(named.member().type()).equals(above.get(named.member().name()))) {
         MethodSpec.Builder accessor =
-            MethodSpec.methodBuilder(
-                    records ? named.name() : "get" + Names.capital(named.name()))
+            MethodSpec.methodBuilder(getter(named))
                 .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
                 .returns(typeName(named.member().type()));
         documentation(named.member().schema()).ifPresent(accessor::addJavadoc);

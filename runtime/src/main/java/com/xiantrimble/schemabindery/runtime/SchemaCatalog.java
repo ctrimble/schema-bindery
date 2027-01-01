@@ -37,8 +37,9 @@ public final class SchemaCatalog {
         }
       };
 
+  private final Class<?> type;
   private final Map<String, Object> documents = new LinkedHashMap<>();
-  private final SchemaStore store = new SchemaStore(Draft.DRAFT_2020_12);
+  private final SchemaStore store;
   private final Validator validator;
 
   private SchemaCatalog(Class<?> type) {
@@ -46,6 +47,12 @@ public final class SchemaCatalog {
     if (catalog == null) {
       throw new JsonException(type.getName() + " isn't the catalog of a set of generated classes");
     }
+    this.type = type;
+    Map<String, SchemaStore> uses = new LinkedHashMap<>();
+    for (Class<?> other : catalog.uses()) {
+      uses.put(other.getPackageName(), of(other).store);
+    }
+    store = new SchemaStore(Draft.DRAFT_2020_12, uses);
     for (Class<?> each : catalog.value()) {
       SchemaDocument document = documentOf(each);
       Object schema = SchemaReader.read(document.root());
@@ -65,7 +72,10 @@ public final class SchemaCatalog {
     return of(documentOf(generated).catalog());
   }
 
-  /** The documents by the address the generator was given. Treat them as read-only. */
+  /**
+   * The documents by the address the generator was given. Treat them as read-only. Those that the
+   * classes come from which these use are in catalogs of their own.
+   */
   public Map<String, Object> documents() {
     return java.util.Collections.unmodifiableMap(documents);
   }
@@ -83,8 +93,10 @@ public final class SchemaCatalog {
 
   /** Where a generated class's schema is in its document. */
   public SchemaStore.Location location(Class<?> generated) {
-    JsonSchema schema = schemaOf(generated);
-    return store.at(documentOf(generated).uri(), schema.at());
+    SchemaDocument document = documentOf(generated);
+    return document.catalog() == type
+        ? store.at(document.uri(), schemaOf(generated).at())
+        : of(document.catalog()).location(generated);
   }
 
   /** The documents as a store, for following references. */

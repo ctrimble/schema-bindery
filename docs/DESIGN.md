@@ -283,6 +283,29 @@ is what it was before there was one.
 - **Lists and maps** are copied when the object is made, so two objects from one builder share none.
 - A union has no builder. Each of its options has its own.
 
+### Classes from another module
+
+With `uses`, a set of schemas can refer to the schemas behind classes that were generated and compiled
+before. Those get no second class.
+
+- **Everything comes from the compiled classes**: the schemas, which are put back together from the
+  annotations, and the names, from `@JsonSchema(at)`. So a jar needs no index or copy of its schemas, and
+  the two can't drift apart. It also means that the other module must be compiled first.
+- **Addresses belong to a set**: a `SchemaStore` can use other stores. A reference is looked up in the
+  store it is in, and then in those that one uses. So a document means the same whoever uses it. If two
+  used sets have different documents at the address of a reference, that is an error.
+- **At run time** `@Catalog(uses)` leads to the other sets. `SchemaCatalog.documents()` has a set's own.
+- **Types**: the rules of section 7 give a schema the same type from outside as they gave it at home. The
+  one setting that matters for that, `strictTypes`, is in the other set's `@Catalog`.
+- **Which places have a class**: documents, what is under `$defs` or `definitions`, and what something in
+  the other set refers to. A reference to anything else that would need one is an error, which says so.
+- **Shared interfaces**: a class from elsewhere can't get one later. `sharedInterfaces` gives one to every
+  document and definition. Without it, a class that builds on such a class has the members and not the
+  interface. The same goes if the interface asks for other getters, since one side has records or a
+  dynamic reference leads to more places.
+- **Unions**: a class from elsewhere can't implement a sealed interface here, so it gets a record around
+  it, as one from another package does.
+
 ### Conflicts
 
 `Generator.conflicts()` lists schemas that nothing can match and optional properties that can never be
@@ -393,8 +416,11 @@ Where the specifications leave room, this project does the following:
 - Shuffled keys, files and properties, compared byte for byte.
 - Small projects built by Maven in a process of its own: one that compiles and uses its classes, builds
   with no change, a changed and a deleted schema, broken schemas, conflicts, several executions, test
-  sources, and four modules side by side. `-Dit.maven.home=<folder>` runs them with another Maven. They
-  passed with 3.6.3, 3.9.11 and 4.0.0-rc-7.
+  sources, four modules side by side, and modules that use the classes of
+  others. `-Dit.maven.home=<folder>` runs them with another Maven. They passed with 3.6.3, 3.9.11 and
+  4.0.0-rc-7.
+- Every schema of the suite in one set of classes, and two schemas that refer to it and build on it in
+  another. Each value must get the suite's answer from those too.
 - Left out of the suite: the optional tests that treat `format` and
   `contentEncoding` as rules. They are descriptions here.
 

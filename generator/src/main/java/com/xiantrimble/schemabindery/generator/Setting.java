@@ -1,6 +1,8 @@
 package com.xiantrimble.schemabindery.generator;
 
 import com.xiantrimble.schemabindery.annotation.Draft;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiFunction;
 import javax.lang.model.SourceVersion;
 
@@ -28,8 +30,18 @@ public enum Setting {
                 o.strictTypes(),
                 o.style(),
                 o.validation(),
-                o.builders()));
+                o.builders(),
+                o.sharedInterfaces()));
       }),
+  /** The packages of classes that were generated elsewhere. */
+  USES(
+      "uses",
+      "--uses",
+      "<packages>",
+      "packages of classes that were generated before, for the schemas that these refer to, with"
+          + " commas between them",
+      (settings, value) ->
+          new Settings(settings.options(), settings.failOnConflict(), packages(value))),
   /** The version of documents without {@code $schema}. */
   DRAFT(
       "draft",
@@ -67,6 +79,15 @@ public enum Setting {
           + " ask for the required ones first (default: plain for records, none for mutable"
           + " classes)",
       (settings, value) -> settings.with(settings.options().withBuilders(builders(value)))),
+  /** Whether every class that others can build on has an interface. */
+  SHARED_INTERFACES(
+      "sharedInterfaces",
+      "--shared-interfaces",
+      null,
+      "give the class of every document and definition an interface, such as PersonLike, that"
+          + " classes generated elsewhere can share",
+      (settings, value) ->
+          settings.with(settings.options().withSharedInterfaces(isTrue(value)))),
   /** Whether conflicts are errors. */
   FAIL_ON_CONFLICT(
       "failOnConflict",
@@ -74,7 +95,7 @@ public enum Setting {
       null,
       "write nothing if a schema or a property can never match, and fail."
           + " Without it, conflicts are warnings",
-      (settings, value) -> new Settings(settings.options(), isTrue(value))),
+      (settings, value) -> new Settings(settings.options(), isTrue(value), settings.uses())),
   /** Whether every value a schema allows must fit the Java type. */
   STRICT_TYPES(
       "strictTypes",
@@ -133,6 +154,17 @@ public enum Setting {
 
   Settings apply(Settings settings, String value) {
     return change.apply(settings, value);
+  }
+
+  private static List<String> packages(String text) {
+    List<String> out = new ArrayList<>();
+    for (String name : text.split(",")) {
+      if (!SourceVersion.isName(name.strip())) {
+        throw new IllegalArgumentException("\"" + name.strip() + "\" can't be the name of a package");
+      }
+      out.add(name.strip());
+    }
+    return List.copyOf(out);
   }
 
   private static boolean isTrue(String text) {

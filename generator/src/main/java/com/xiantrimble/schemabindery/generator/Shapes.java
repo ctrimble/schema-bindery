@@ -51,12 +51,19 @@ final class Shapes {
   private final Map<Key, List<Member>> members = new HashMap<>();
   private Set<Location> used = new HashSet<>();
 
-  private final boolean strict;
+  private final boolean strictTypes;
+  private final Linked linked;
 
-  Shapes(SchemaStore store, Options options) {
-    this.strict = options.strictTypes();
+  Shapes(SchemaStore store, Options options, Linked linked) {
+    this.strictTypes = options.strictTypes();
+    this.linked = linked;
     this.store = store;
     this.facts = new Facts(store);
+  }
+
+  /** Whether a schema's type must fit every value. A class from elsewhere stays what it is. */
+  private boolean strict(Location schema) {
+    return linked.has(schema) ? linked.isStrict(schema) : strictTypes;
   }
 
   /**
@@ -187,6 +194,20 @@ final class Shapes {
   }
 
   private JavaType compute(Location schema) {
+    JavaType type = classify(schema);
+    if (schema.pointer().isEmpty()
+        && type instanceof Generated generated
+        && generated.form() == Form.OBJECT
+        && linked.has(generated.key().schema())
+        && !linked.hasClass(generated.key())) {
+      // A document elsewhere whose root only refers to an object that nothing else there uses. The
+      // root's own class has the same members.
+      return objectClass(schema, false);
+    }
+    return type;
+  }
+
+  private JavaType classify(Location schema) {
     if (schema.document().metaschema()) {
       return JavaType.ANY;
     }
@@ -210,7 +231,7 @@ final class Shapes {
             : new Generated(new Key(schema, Form.TEXT, false), Form.TEXT);
       }
     }
-    boolean object = kinds.equals(EnumSet.of(Kind.OBJECT)) || !strict && kinds.equals(VALUES);
+    boolean object = kinds.equals(EnumSet.of(Kind.OBJECT)) || !strict(schema) && kinds.equals(VALUES);
     if (object && !sureNames(schema).isEmpty()) {
       return objectClass(schema, false);
     }
@@ -226,7 +247,7 @@ final class Shapes {
       return objectClass(schema, false);
     }
     if (kinds.equals(VALUES)) {
-      return strict ? JavaType.ANY : impliedType(schema);
+      return strict(schema) ? JavaType.ANY : impliedType(schema);
     }
     return single(kinds) ? kindType(schema, kinds, false) : JavaType.ANY;
   }
@@ -367,7 +388,7 @@ final class Shapes {
       return Scalar.INTEGER;
     }
     boolean unbounded = min == null || max == null;
-    return strict && unbounded ? Scalar.BIG_INTEGER : Scalar.LONG;
+    return strict(schema) && unbounded ? Scalar.BIG_INTEGER : Scalar.LONG;
   }
 
   // Values that the schema lists
@@ -857,7 +878,7 @@ final class Shapes {
 
   private Known property(Location schema, String name) {
     Known out = about(schema, Kind.OBJECT, part -> ownProperty(part, name), new HashSet<>());
-    if (strict || !(out.type() instanceof JavaType.Any)) {
+    if (strict(schema) || !(out.type() instanceof JavaType.Any)) {
       return out;
     }
     JavaType described = outcomeType(schema, name);

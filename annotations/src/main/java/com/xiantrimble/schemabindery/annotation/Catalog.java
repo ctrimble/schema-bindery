@@ -13,4 +13,13 @@ import java.lang.annotation.Target;
 public @interface Catalog {
   /** The classes of the documents, each marked with {@link SchemaDocument}. */
   Class<?>[] value();
+
+  /**
+   * The catalogs of other sets, such as those of another module, whose classes these use. The
+   * documents here refer to the ones there.
+   */
+  Class<?>[] uses() default {};
+
+  /** Whether the types were chosen to fit every value that the schemas allow. */
+  boolean strictTypes() default false;
 }

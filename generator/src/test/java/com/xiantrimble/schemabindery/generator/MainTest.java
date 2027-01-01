@@ -5,11 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -48,6 +51,52 @@ class MainTest {
             new String[] {
               "--package", "p", "--output", folder.resolve("o").toString(), folder.toString()
             }));
+  }
+
+  @Test
+  void usesClassesFromTheClasspath() throws IOException {
+    Path people = Files.createDirectories(folder.resolve("people"));
+    Path orders = Files.createDirectories(folder.resolve("orders"));
+    Files.writeString(
+        people.resolve("person.json"), "{\"type\":\"object\",\"properties\":{\"name\":{}}}");
+    Files.writeString(
+        orders.resolve("order.json"), "{\"properties\":{\"customer\":{\"$ref\":\"person.json\"}}}");
+    Path source = folder.resolve("source");
+    assertEquals(
+        0,
+        Main.run(
+            new String[] {
+              "--package", "people", "--no-jackson", "--output", source.toString(), people.toString()
+            }));
+    Path classes = folder.resolve("classes");
+    assertEquals(
+        0,
+        ToolProvider.getSystemJavaCompiler()
+            .run(
+                null,
+                null,
+                null,
+                "-d",
+                classes.toString(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                source.resolve("people/PersonSchema.java").toString(),
+                source.resolve("people/Schemas.java").toString()));
+    Path out = folder.resolve("out");
+    String[] args = {
+      "--package", "orders", "--uses", "people", "--output", out.toString(), orders.toString(),
+      "--classpath", folder.resolve("none.jar") + File.pathSeparator + classes
+    };
+    assertEquals(0, Main.run(args));
+    assertTrue(
+        Files.readString(out.resolve("orders/OrderSchema.java"))
+            .contains("private PersonSchema.Person customer;"));
+    assertTrue(
+        Files.readString(out.resolve("orders/Schemas.java"))
+            .contains("uses = people.Schemas.class"));
+    assertEquals(1, Main.run(Arrays.copyOf(args, 7)));
+    args[3] = "people, 1";
+    assertEquals(2, Main.run(args));
   }
 
   @Test

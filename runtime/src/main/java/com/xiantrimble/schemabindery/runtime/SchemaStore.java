@@ -6,17 +6,22 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A set of schema documents that can refer to each other.
  *
  * <p>Each resource, meaning a document or a part of one with an address of its own, keeps its own
  * version of JSON Schema. A reference that leads into another resource leads into its rules too.
+ *
+ * <p>A store can use others. What its own documents don't have is looked up there, so an address
+ * means what it means to the store that the reference is in.
  */
 public final class SchemaStore {
   /** Documents given by a relative path get an address under this one. */
@@ -26,6 +31,7 @@ public final class SchemaStore {
   private final Map<String, Resource> resources = new HashMap<>();
   private final IdentityHashMap<Object, Location> locations = new IdentityHashMap<>();
   private final Draft defaultDraft;
+  private final Map<String, SchemaStore> uses;
   private final Map<String, Document> unindexed = new LinkedHashMap<>();
   private boolean unevaluated;
   private boolean dynamic;
@@ -37,7 +43,18 @@ public final class SchemaStore {
    * @param defaultDraft the version of documents that don't name one with {@code $schema}
    */
   public SchemaStore(Draft defaultDraft) {
+    this(defaultDraft, Map.of());
+  }
+
+  /**
+   * Creates an empty store that uses others.
+   *
+   * @param defaultDraft the version of documents that don't name one with {@code $schema}
+   * @param uses the other stores, by a name for messages. Nothing may be added to them later.
+   */
+  public SchemaStore(Draft defaultDraft, Map<String, SchemaStore> uses) {
     this.defaultDraft = defaultDraft;
+    this.uses = new LinkedHashMap<>(uses);
   }
 
   /** One document of the store. */
@@ -226,7 +243,7 @@ public final class SchemaStore {
     return Uris.withoutFragment(Uris.resolve(LOCAL, document.uri));
   }
 
-  /** The documents that were added, in the order they were. */
+  /** The documents that were added, in the order they were. Those of other stores aren't here. */
   public Collection<Document> documents() {
     return List.copyOf(documents.values());
   }
@@ -274,8 +291,11 @@ public final class SchemaStore {
   }
 
   /** Finds a schema inside another one, by a pointer that starts at the outer one. */
-  public synchronized Location child(Location from, String pointer) {
-    return walk(from, pointer);
+  public Location child(Location from, String pointer) {
+    SchemaStore store = from.document.store;
+    synchronized (store) {
+      return store.walk(from, pointer);
+    }
   }
 
   /**
@@ -283,10 +303,18 @@ public final class SchemaStore {
    *
    * @throws JsonException if it leads nowhere
    */
-  public synchronized Location resolve(Location from, String reference) {
+  public Location resolve(Location from, String reference) {
+    // No lock is held while another store is asked, except for one that this store uses.
+    SchemaStore store = from.document.store;
+    synchronized (store) {
+      return store.follow(from, reference);
+    }
+  }
+
+  private Location follow(Location from, String reference) {
     prepare();
     String target = Uris.resolve(from.resource.uri, reference);
-    Resource resource = resource(Uris.withoutFragment(target));
+    Resource resource = resource(Uris.withoutFragment(target), from, reference);
     if (resource == null) {
       throw new JsonException(
           "The reference " + reference + " at " + from + " leads to "
@@ -298,7 +326,7 @@ public final class SchemaStore {
       return resource.root;
     }
     if (fragment.startsWith("/")) {
-      return walk(resource.root, fragment);
+      return child(resource.root, fragment);
     }
     Location location = resource.anchors.get(fragment);
     if (location == null) {
@@ -318,7 +346,9 @@ public final class SchemaStore {
     boolean dynamic =
         recursive ? start.resource.recursiveAnchor : isDynamicTarget(start, name);
     if (dynamic) {
-      resources.values().stream()
+      List<Resource> all = new ArrayList<>();
+      collect(all, Collections.newSetFromMap(new IdentityHashMap<>()));
+      all.stream()
           .map(r -> recursive ? (r.recursiveAnchor ? r.root : null) : r.dynamicAnchors.get(name))
           .filter(l -> l != null && !out.contains(l))
           .distinct()
@@ -328,29 +358,75 @@ public final class SchemaStore {
     return out;
   }
 
+  /** Adds the resources of this store and of those it uses. */
+  private synchronized void collect(List<Resource> out, Set<SchemaStore> seen) {
+    if (seen.add(this)) {
+      prepare();
+      out.addAll(resources.values());
+      uses.values().forEach(store -> store.collect(out, seen));
+    }
+  }
+
   static boolean isDynamicTarget(Location start, String name) {
     return start.equals(start.resource.dynamicAnchors.get(name));
   }
 
   synchronized boolean usesUnevaluated() {
     prepare();
-    return unevaluated;
+    return unevaluated || uses.values().stream().anyMatch(SchemaStore::usesUnevaluated);
   }
 
   public synchronized boolean usesDynamicReferences() {
     prepare();
-    return dynamic;
+    return dynamic || uses.values().stream().anyMatch(SchemaStore::usesDynamicReferences);
   }
 
   /** Whether any of the schemas is in draft 4, where 1.0 isn't an integer. */
   synchronized boolean usesDraft4() {
     prepare();
-    return draft4;
+    return draft4 || uses.values().stream().anyMatch(SchemaStore::usesDraft4);
   }
 
-  private Resource resource(String uri) {
+  private Resource resource(String uri, Location from, String reference) {
     Resource found = resources.get(uri);
+    if (found != null) {
+      return found;
+    }
+    found = elsewhere(uri, from, reference);
     return found != null ? found : loadMetaschema(uri);
+  }
+
+  /**
+   * Looks in the stores that this one uses.
+   *
+   * @throws JsonException if several have something else at the address
+   */
+  private Resource elsewhere(String uri, Location from, String reference) {
+    Resource found = null;
+    String name = null;
+    for (Map.Entry<String, SchemaStore> other : uses.entrySet()) {
+      Resource here = other.getValue().find(uri, from, reference);
+      if (here != null && found != null && here != found) {
+        throw new JsonException(
+            "The reference " + reference + " at " + from + " leads to "
+                + uri.replaceFirst("^" + LOCAL, "") + ", and both " + name + " and "
+                + other.getKey() + " have that");
+      }
+      if (here != null && found == null) {
+        found = here;
+        name = other.getKey();
+      }
+    }
+    return found;
+  }
+
+  private synchronized Resource find(String uri, Location from, String reference) {
+    prepare();
+    Resource found = resources.get(uri);
+    // Every store has its own copies of the meta-schemas.
+    return found != null && !found.root.document.metaschema
+        ? found
+        : elsewhere(uri, from, reference);
   }
 
   private Resource loadMetaschema(String uri) {
@@ -416,7 +492,7 @@ public final class SchemaStore {
       return Dialect.of(draft);
     }
     // A custom meta-schema: its own version applies, less the vocabularies it doesn't list.
-    Resource custom = resources.get(Uris.withoutFragment(name));
+    Resource custom = metaschema(Uris.withoutFragment(name));
     if (custom == null || !(custom.root.schema instanceof Map<?, ?> meta)) {
       return around;
     }
@@ -434,6 +510,20 @@ public final class SchemaStore {
         base.draft() == Draft.DRAFT_2019_09
             ? applicators
             : vocabulary.containsKey(prefix + "unevaluated"));
+  }
+
+  /** The meta-schema with an address, from here or from the first store in use that has it. */
+  private Resource metaschema(String uri) {
+    Resource found = resources.get(uri);
+    for (SchemaStore other : uses.values()) {
+      if (found == null) {
+        synchronized (other) {
+          other.prepare();
+          found = other.metaschema(uri);
+        }
+      }
+    }
+    return found;
   }
 
   /** The address a schema gives itself, or {@code null}. */

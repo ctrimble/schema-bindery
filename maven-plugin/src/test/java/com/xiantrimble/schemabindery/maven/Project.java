@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -37,6 +38,16 @@ final class Project {
 
   void delete(String name) throws IOException {
     Files.delete(path(name));
+  }
+
+  /** Takes what a test installed out of the local repository. */
+  void forget(String name) throws IOException {
+    Path start = Path.of(System.getProperty("it.repository")).resolve(name);
+    try (Stream<Path> files = Files.walk(start)) {
+      for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+        Files.delete(file);
+      }
+    }
   }
 
   /** Writes a pom.xml with what is under {@code <plugin>} for this one. */
@@ -87,6 +98,21 @@ final class Project {
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-resources-plugin</artifactId>
                 <version>3.3.1</version>
+              </plugin>
+              <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+              </plugin>
+              <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.1</version>
+              </plugin>
+              <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-install-plugin</artifactId>
+                <version>3.1.2</version>
               </plugin>
               <plugin>
                 <groupId>org.codehaus.mojo</groupId>
