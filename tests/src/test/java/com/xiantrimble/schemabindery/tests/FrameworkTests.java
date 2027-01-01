@@ -11,21 +11,26 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.reflect.TypeToken;
+import com.xiantrimble.schemabindery.generator.GeneratedFile;
 import com.xiantrimble.schemabindery.generator.Generator;
 import com.xiantrimble.schemabindery.generator.Options;
 import com.xiantrimble.schemabindery.generator.Style;
 import com.xiantrimble.schemabindery.gson.SchemaAdapterFactory;
 import com.xiantrimble.schemabindery.runtime.Binder;
 import com.xiantrimble.schemabindery.runtime.Json;
+import com.xiantrimble.schemabindery.runtime.SchemaValue;
 import com.xiantrimble.schemabindery.runtime.Violation;
+import jakarta.json.bind.Jsonb;
+import jakarta.json.bind.JsonbException;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The same generated classes with Jackson 2, Jackson 3 and Gson, and with plain Jackson. */
+/** The same generated classes with Jackson 2, Jackson 3, Gson and JSON-B, and with plain Jackson. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class FrameworkTests {
   static final String ORDER =
@@ -39,10 +44,32 @@ abstract class FrameworkTests {
   private final Compiled classes;
 
   FrameworkTests(Style style) {
-    Generator generator = new Generator(Options.of("shop").withStyle(style));
+    Generator generator = new Generator(Options.of("shop").withJsonb(true).withStyle(style));
     Samples.shop().forEach(generator::add);
-    classes = Compiled.compile(generator.generate());
+    List<GeneratedFile> files = new ArrayList<>(generator.generate());
+    files.add(new GeneratedFile("app/Shelf.java", SHELF));
+    classes = Compiled.compile(files);
   }
+
+  /** An application's own class with fields of generated types. */
+  private static final String SHELF =
+      """
+      package app;
+      import java.util.*;
+      import shop.OrderSchema.Order;
+      public class Shelf {
+        public Order first;
+        public List<Order> orders;
+        public Object any;
+        public String missing;
+        public Order.Payment payment;
+        public Order.Status status;
+        public List<Order.Status> statuses;
+        public Map<String, Order.Status> byName;
+        public Order.Status[] all;
+        public Optional<Order.Status> maybe;
+      }
+      """;
 
   private static final Map<String, Framework> USUAL = Framework.all(Binder.create());
   private static final Map<String, Framework> LENIENT =
@@ -165,8 +192,15 @@ abstract class FrameworkTests {
   }
 
   @Test
-  void aKeyThatIsThereTwiceIsRefused() {
+  void aKeyThatIsThereTwiceIsRefused() throws Exception {
     for (Map.Entry<String, Framework> mapper : USUAL.entrySet()) {
+      if (mapper.getKey().equals("Johnzon")) {
+        // It has put the object together before it asks for it, with the last of the two.
+        Object last =
+            mapper.getValue().read("{\"id\":\"A\",\"id\":\"B\"}", type("shop.OrderSchema$Order"));
+        assertEquals("B", get(last, "id"));
+        continue;
+      }
       Exception twice =
           assertThrows(
               Exception.class,
@@ -222,6 +256,67 @@ abstract class FrameworkTests {
     assertEquals(
         List.of(basket.first),
         gson.fromJson("[" + ORDER + "]", TypeToken.getParameterized(List.class, type).getType()));
+  }
+
+  @Test
+  void jsonbFindsTheAdapterInsideOtherClasses() throws Exception {
+    Class<?> order = type("shop.OrderSchema$Order");
+    Class<?> shelf = type("app.Shelf");
+    for (Jsonb jsonb : List.of(Framework.yasson(Binder.create()), Framework.johnzon(Binder.create()))) {
+      // First as an Object, by which Yasson would remember a class without an adapter.
+      Object any = shelf.getConstructor().newInstance();
+      shelf.getField("any").set(any, jsonb.fromJson(ORDER, order));
+      assertTrue(
+          Json.equal(Map.of("any", Json.parse(ORDER)), Json.parse(jsonb.toJson(any))));
+      String orders = "{\"first\":" + ORDER + ",\"orders\":[" + ORDER + "]}";
+      Object read = jsonb.fromJson(orders, shelf);
+      assertEquals(jsonb.fromJson(ORDER, order), shelf.getField("first").get(read));
+      // The order's own null is written, and the shelf's are left out as usual.
+      assertTrue(Json.equal(Json.parse(orders), Json.parse(jsonb.toJson(read))));
+      assertTrue(
+          Json.equal(
+              List.of(Json.parse(ORDER)),
+              Json.parse(jsonb.toJson(List.of(shelf.getField("first").get(read))))));
+      assertNull(jsonb.fromJson("null", order));
+      assertEquals(
+          List.of(shelf.getField("first").get(read)),
+          jsonb.fromJson(
+              "[" + ORDER + "]", TypeToken.getParameterized(List.class, order).getType()));
+    }
+  }
+
+  /** What isn't an object in JSON. */
+  @Test
+  void yassonFindsTheAdapterForPlainValues() throws Exception {
+    Class<?> shelf = type("app.Shelf");
+    Jsonb yasson = Framework.yasson(Binder.create());
+    String json =
+        """
+        {"payment":"cash","status":"inProgress","statuses":["new","inProgress"],
+         "byName":{"a":"inProgress"},"all":["inProgress"],"maybe":"inProgress"}""";
+    Object read = yasson.fromJson(json, shelf);
+    assertEquals("IN_PROGRESS", shelf.getField("status").get(read).toString());
+    assertTrue(Json.equal(Json.parse(json), Json.parse(yasson.toJson(read))));
+    // Johnzon has no adapter asked for these, and says so for most.
+    Jsonb johnzon = Framework.johnzon(Binder.create());
+    for (String field : List.of("\"payment\":\"cash\"", "\"status\":\"inProgress\"")) {
+      assertThrows(JsonbException.class, () -> johnzon.fromJson("{" + field + "}", shelf));
+    }
+  }
+
+  @Test
+  void onlyTheSettingMarksTheClassesForJsonb() {
+    Generator plain = new Generator(Options.of("plain"));
+    Samples.shop().forEach(plain::add);
+    plain
+        .generate()
+        .forEach(file -> assertFalse(file.content().contains("SchemaValue"), file.path()));
+    for (Class<?> each : classes.all("shop.")) {
+      assertEquals(
+          Binder.isBound(each),
+          List.of(each.getInterfaces()).contains(SchemaValue.class),
+          each.getName());
+    }
   }
 
   @Test

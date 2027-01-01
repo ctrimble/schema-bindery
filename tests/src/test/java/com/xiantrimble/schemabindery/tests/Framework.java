@@ -4,7 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.xiantrimble.schemabindery.gson.SchemaAdapterFactory;
+import com.xiantrimble.schemabindery.jsonb.SchemaDeserializer;
+import com.xiantrimble.schemabindery.jsonb.SchemaSerializer;
 import com.xiantrimble.schemabindery.runtime.Binder;
+import jakarta.json.bind.Jsonb;
+import jakarta.json.bind.JsonbBuilder;
+import jakarta.json.bind.JsonbConfig;
+import jakarta.json.spi.JsonProvider;
 import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -13,6 +19,11 @@ interface Framework {
   Object read(String json, Class<?> type) throws Exception;
 
   String write(Object value) throws Exception;
+
+  /** Whether it has the adapter read and write this value as a whole document of this class. */
+  default boolean asksFor(Object json, Class<?> type, Object value) {
+    return true;
+  }
 
   /** Each supported framework with the project's adapter for it. */
   static Map<String, Framework> all(Binder binder) {
@@ -25,10 +36,46 @@ interface Framework {
             .build();
     Gson gson =
         new GsonBuilder().registerTypeAdapterFactory(new SchemaAdapterFactory(binder)).create();
+    Jsonb yasson = yasson(binder);
+    Jsonb johnzon = johnzon(binder);
     return Map.of(
         "Jackson 2", of(two::readValue, two::writeValueAsString),
         "Jackson 3", of(three::readValue, three::writeValueAsString),
-        "Gson", of(gson::fromJson, gson::toJson));
+        "Gson", of(gson::fromJson, gson::toJson),
+        // Yasson reads an enum that is the whole document by its Java names.
+        "Yasson", of(yasson::fromJson, yasson::toJson, (json, type, value) -> !type.isEnum()),
+        // Johnzon only asks for objects, and never for an enum.
+        "Johnzon",
+            of(
+                johnzon::fromJson,
+                johnzon::toJson,
+                (json, type, value) -> json instanceof Map && !(value instanceof Enum)));
+  }
+
+  /** JSON-B's reference implementation. */
+  static Jsonb yasson(Binder binder) {
+    return jsonb(
+        "org.eclipse.yasson.JsonBindingProvider",
+        new org.eclipse.parsson.JsonProviderImpl(),
+        binder);
+  }
+
+  /** Apache's implementation of JSON-B. */
+  static Jsonb johnzon(Binder binder) {
+    return jsonb(
+        "org.apache.johnzon.jsonb.JohnzonProvider",
+        new org.apache.johnzon.core.JsonProviderImpl(),
+        binder);
+  }
+
+  private static Jsonb jsonb(String implementation, JsonProvider json, Binder binder) {
+    return JsonbBuilder.newBuilder(implementation)
+        .withProvider(json)
+        .withConfig(
+            new JsonbConfig()
+                .withDeserializers(new SchemaDeserializer(binder))
+                .withSerializers(new SchemaSerializer(binder)))
+        .build();
   }
 
   /** How a framework reads. */
@@ -41,7 +88,16 @@ interface Framework {
     String write(Object value) throws Exception;
   }
 
+  /** What a framework has the adapter for. */
+  interface Asks {
+    boolean asksFor(Object json, Class<?> type, Object value);
+  }
+
   private static Framework of(Read read, Write write) {
+    return of(read, write, (json, type, value) -> true);
+  }
+
+  private static Framework of(Read read, Write write, Asks asks) {
     return new Framework() {
       @Override
       public Object read(String json, Class<?> type) throws Exception {
@@ -51,6 +107,11 @@ interface Framework {
       @Override
       public String write(Object value) throws Exception {
         return write.write(value);
+      }
+
+      @Override
+      public boolean asksFor(Object json, Class<?> type, Object value) {
+        return asks.asksFor(json, type, value);
       }
     };
   }

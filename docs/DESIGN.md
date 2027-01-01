@@ -30,7 +30,7 @@ the one you started with.
 | Jackson 2 | 2.23.1 | 45,545 | first version |
 | Jackson 3 | 3.3.1 | 4,513 | first version, same generated classes as Jackson 2 |
 | Gson | 2.15.0 | 36,363 | same classes, without Jackson's annotations |
-| JSON-B (Yasson, Johnzon) | API 3.0, Yasson 3.0.5 | not in the list I read | not built yet |
+| JSON-B (Yasson, Johnzon) | API 3.0, Yasson 3.0.4, Johnzon 2.2.0 | not in the list I read | same classes, marked with an interface |
 | Fastjson2 | 2.0.67 | 1,447 | later, if wanted |
 | Moshi | 1.15.2 (Dec 2024) | not in the list I read | later, if wanted |
 
@@ -45,8 +45,8 @@ runtime       recreate, check and bind                          annotations
 jackson2      Jackson 2 module                                  runtime + Jackson 2
 jackson3      Jackson 3 module                                  runtime + Jackson 3
 gson          Gson adapter factory                              runtime + Gson
+jsonb         JSON-B serializer and deserializer                runtime + JSON-B's API
 validation    a constraint for Jakarta Validation               runtime + its API
-(jsonb        not built yet: one small adapter                  runtime + JSON-B)
 generator     reads schemas, writes Java source, command line   runtime + JavaPoet
 maven-plugin  runs the generator in a Maven build               generator + Maven's own
 ```
@@ -78,6 +78,20 @@ with a message that says so.
 Gson has no such annotations. It goes by the fields, so without the adapter it writes them under their
 Java names, with those that only the binder needs, and says nothing. That is why a project with Gson
 always needs `SchemaAdapterFactory`.
+
+JSON-B has nothing like Gson's factory: an adapter is for one type and what implements it. So the setting
+`jsonb` has every generated type implement `SchemaValue`, an empty interface in `runtime`, and one
+serializer and one deserializer are registered for that. Every type names the interface itself, also where
+it has it from a union, because Yasson and Johnzon don't look at the interfaces above those. The setting
+is off by default, so the classes for other frameworks don't change.
+
+JSON-B's own way, `@JsonbTypeSerializer` on each class, was tried first and doesn't hold. Yasson 3.0.4
+ignores it for a value it only knows as an `Object`, such as an item of a list given to `toJson`, and then
+writes that class by its getters for as long as the `Jsonb` lives. Johnzon 2.2.0 ignores it for what isn't
+an object. It would also leave no way to pass a `Binder`.
+
+What the two don't ask an adapter for stays out of reach: an enum as the whole document in both, and in
+Johnzon everything that isn't an object, and whether a key was there twice.
 
 ## 4. Where the metadata lives
 

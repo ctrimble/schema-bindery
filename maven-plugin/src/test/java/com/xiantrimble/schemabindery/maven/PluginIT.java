@@ -135,6 +135,53 @@ class PluginIT {
   }
 
   @Test
+  void aProjectWithJsonbNeedsNoJackson() throws Exception {
+    shop("<jackson>false</jackson><jsonb>true</jsonb>");
+    String pom = project.read("pom.xml");
+    project
+        .write(
+            "pom.xml",
+            pom.replace("schema-bindery-jackson3", "schema-bindery-jsonb")
+                .replaceFirst(
+                    "(?s)<dependency>\\s*<groupId>tools.jackson.core.*?</dependency>",
+                    """
+                    <dependency>
+                      <groupId>org.eclipse</groupId>
+                      <artifactId>yasson</artifactId>
+                      <version>%s</version>
+                      <scope>runtime</scope>
+                    </dependency>"""
+                        .formatted(System.getProperty("it.yasson"))))
+        .write(
+            "src/main/java/com/example/App.java",
+            """
+            package com.example;
+
+            import com.example.shop.OrderSchema.Order;
+            import com.xiantrimble.schemabindery.jsonb.SchemaDeserializer;
+            import com.xiantrimble.schemabindery.jsonb.SchemaSerializer;
+            import jakarta.json.bind.Jsonb;
+            import jakarta.json.bind.JsonbBuilder;
+            import jakarta.json.bind.JsonbConfig;
+
+            public class App {
+              public static void main(String[] args) {
+                Jsonb jsonb =
+                    JsonbBuilder.create(
+                        new JsonbConfig()
+                            .withDeserializers(new SchemaDeserializer())
+                            .withSerializers(new SchemaSerializer()));
+                Order order = jsonb.fromJson("{\\"id\\":\\"a-1\\",\\"more\\":1.50}", Order.class);
+                System.out.println("Again: " + jsonb.toJson(order));
+              }
+            }
+            """);
+    assertFalse(project.read("pom.xml").contains("tools.jackson"));
+    String said = project.build("compile", "exec:java", "-Dexec.mainClass=com.example.App");
+    assertTrue(said.contains("Again: {\"id\":\"a-1\",\"more\":1.50}"), said);
+  }
+
+  @Test
   void runsAgainOnlyForChanges() throws Exception {
     String order = OUT + "/com/example/shop/OrderSchema.java";
     String customer = OUT + "/com/example/shop/parts/CustomerSchema.java";
