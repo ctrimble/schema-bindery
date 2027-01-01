@@ -27,7 +27,8 @@ gets another font, script or package that ends up in the pages.
 
 `projects/` has small Maven projects that the pages show with `<ProjectFile path="shop/pom.xml" />`.
 `npm run build` builds them with the plugin of this checkout, and runs the programs in `shop`, `gson`,
-`jsonb` and `orders`, which uses the classes of `people`. `<ProjectOutput of="shop" />` shows what one printed, and
+`jsonb` and `orders`, which uses the classes of `people`. Those in `checking` do one thing with each
+framework, and the build stops if they don't all print the same. `<ProjectOutput of="shop" />` shows what one printed, and
 `<ProjectClass of="order" />` a class that the plugin made there. The plugin's settings are listed from
 its own descriptor.
 

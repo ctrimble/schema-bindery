@@ -15,6 +15,8 @@ tableOfContents: false
 - **Downloading.** Every document that a reference leads to has to be among the input files.
 - **Keys that appear twice** in one JSON object. Such a file is refused, since JSON readers disagree
   about what it means. Only [Johnzon](#json-b) takes the last of the two.
+- **Going on after `FAIL_FAST` with Gson.** A `JsonReader` stays in the middle of the broken value. After
+  `FAIL_AT_END` the next one can be read.
 
 ## JSON-B
 
@@ -46,8 +48,11 @@ spelled. [Getting the schemas back](../../start/getting-schemas-back/#what-the-s
 
 ## Costs
 
-- A value is read into memory before it is bound, because `oneOf` and `if` can't be decided from the
-  first token. Very large documents pay for that.
+- **Memory.** Objects are made while the JSON is parsed, so the JSON isn't in memory as well. A few values
+  are read whole first: one with a `oneOf` or `anyOf`, to pick its class, and what has no Java type of its
+  own or doesn't fit it. Johnzon has read the whole document before it asks for an object.
+- **`checkOnRead(true)`** reads the whole document before it checks it. [Checking while
+  parsing](../../start/checking-while-parsing/) doesn't.
 
 ## Patterns
 

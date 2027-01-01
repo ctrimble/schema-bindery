@@ -55,10 +55,24 @@ public final class Projects {
             org.eclipse.parsson.JsonProviderImpl.class);
     Path orders = site.resolve("projects/orders/target");
     Path people = site.resolve("projects/people/target");
+    Path checking = site.resolve("projects/checking/target/classes");
+    String jackson2 =
+        Examples.classPath(
+            Catalog.class,
+            Json.class,
+            com.xiantrimble.schemabindery.jackson2.SchemaModule.class,
+            com.fasterxml.jackson.databind.ObjectMapper.class,
+            com.fasterxml.jackson.core.JsonParser.class,
+            com.fasterxml.jackson.annotation.JsonProperty.class);
+    Map<String, String> frameworks =
+        Map.of(
+            "Jackson3", Examples.classPath(), "Jackson2", jackson2, "Gson", gson, "Jsonb", jsonb);
     String linked = people.resolve("classes") + File.pathSeparator + Examples.classPath();
     out.put(
         "output",
         Map.of(
+            "checking", runAll(checking, frameworks, "With"),
+            "checkingOwn", runAll(checking, frameworks, "OwnWith"),
             "orders", run(orders.resolve("classes"), linked, "com.example.orders.App"),
             "shop", run(shop.resolve("target/classes"), Examples.classPath(), "com.example.App"),
             "gson", run(guests, gson, "com.example.App"),
@@ -81,6 +95,20 @@ public final class Projects {
         Files.readString(target.resolve("generated-sources/schema-bindery").resolve(path));
     return Map.of(
         "path", path, "full", full.strip(), "short", Trim.trim(full, Set.of(), Set.of()));
+  }
+
+  /** Runs the same program for each framework. The site shows the output once, for all of them. */
+  private static String runAll(Path classes, Map<String, String> frameworks, String name)
+      throws IOException, InterruptedException {
+    Map<String, String> outputs = new LinkedHashMap<>();
+    for (Map.Entry<String, String> each : frameworks.entrySet()) {
+      String program = "com.example." + name + each.getKey();
+      outputs.put(each.getKey(), run(classes, each.getValue(), program));
+    }
+    if (Set.copyOf(outputs.values()).size() != 1) {
+      throw new IllegalStateException("The frameworks don't print the same: " + outputs);
+    }
+    return outputs.get("Jackson3");
   }
 
   private static String run(Path classes, String classPath, String program)

@@ -15,6 +15,7 @@
   <modules>
     <module>../annotations</module>
     <module>../runtime</module>
+    <module>../jackson2</module>
     <module>../jackson3</module>
     <module>../gson</module>
     <module>../jsonb</module>
@@ -24,6 +25,7 @@
     <module>projects/shop</module>
     <module>projects/gson</module>
     <module>projects/jsonb</module>
+    <module>projects/checking</module>
     <module>projects/several</module>
     <module>projects/people</module>
     <module>projects/orders</module>
