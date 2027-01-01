@@ -222,12 +222,15 @@ last one brings the others along. It never needs the generator.
 
 ### Check while parsing
 
-With Jackson 2 and 3, a validator can sit between the parser and whatever reads from it. Every token goes
+With Jackson 2 and 3 and with Gson, a validator can sit between the parser and whatever reads from it. Every token goes
 through as it is, and a broken rule makes the parser fail. For generated classes it is a setting of the
 module, wherever their objects are in the JSON:
 
 ```java
 JsonMapper mapper = JsonMapper.builder().addModule(new SchemaModule(OnViolation.FAIL_FAST)).build();
+Gson gson = new GsonBuilder()
+    .registerTypeAdapterFactory(new SchemaAdapterFactory(OnViolation.FAIL_FAST))
+    .create();
 ```
 
 | `OnViolation` | What happens when a rule is broken |
@@ -252,6 +255,13 @@ try (var parser = new ValidatingParser(mapper.createParser(file), Order.class, O
 That is Jackson 3. In Jackson 2 the parser's exception is a `JsonParseException`. If it comes up inside a
 list or an object, the mapper puts a `JsonMappingException` around it, and the list of broken rules is one
 cause further down. Around an object of a generated class it is always the cause itself.
+
+Gson has a `ValidatingReader` for this. It is made from the text, a `java.io.Reader`, and not from another
+`JsonReader`, because Gson reaches into the fields of its readers. It fails with a `JsonParseException`:
+
+```java
+MyOrder order = gson.fromJson(new ValidatingReader(text, Order.class, OnViolation.FAIL_AT_END), MyOrder.class);
+```
 
 `parser.violations()` has the list at any time. That helps if your class refuses a value before the end
 is reached. Another constructor takes a `Validator` and any schema of a `SchemaStore`. In a file with one
@@ -363,7 +373,7 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 | `annotations` | One annotation per keyword, and those that line members up with JSON. |
 | `runtime` | Recreates schemas, checks values, binds them. No dependencies outside this project. |
 | `jackson2`, `jackson3` | A `SchemaModule` and a `ValidatingParser` each. |
-| `gson` | A `SchemaAdapterFactory`. |
+| `gson` | A `SchemaAdapterFactory` and a `ValidatingReader`. |
 | `jsonb` | A `SchemaDeserializer` and a `SchemaSerializer`. |
 | `validation` | `@MatchesSchema`, a constraint for Jakarta Validation. Only needed with the `validation` setting. |
 | `generator` | The generator and its command line. |

@@ -49,13 +49,16 @@ interface Framework {
         JsonMapper.builder()
             .addModule(new com.xiantrimble.schemabindery.jackson3.SchemaModule(binder, onViolation))
             .build();
+    Gson gson =
+        new GsonBuilder()
+            .registerTypeAdapterFactory(new SchemaAdapterFactory(binder, onViolation))
+            .create();
     if (onViolation != OnViolation.REPORT) {
       return Map.of(
           "Jackson 2", of(two::readValue, two::writeValueAsString),
-          "Jackson 3", of(three::readValue, three::writeValueAsString));
+          "Jackson 3", of(three::readValue, three::writeValueAsString),
+          "Gson", of(gson::fromJson, gson::toJson));
     }
-    Gson gson =
-        new GsonBuilder().registerTypeAdapterFactory(new SchemaAdapterFactory(binder)).create();
     Jsonb yasson = yasson(binder);
     Jsonb johnzon = johnzon(binder);
     return Map.of(

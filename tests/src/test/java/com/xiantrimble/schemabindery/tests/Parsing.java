@@ -1,10 +1,14 @@
 package com.xiantrimble.schemabindery.tests;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.xiantrimble.schemabindery.gson.ValidatingReader;
 import com.xiantrimble.schemabindery.runtime.OnViolation;
 import com.xiantrimble.schemabindery.runtime.SchemaStore;
 import com.xiantrimble.schemabindery.runtime.Validator;
 import com.xiantrimble.schemabindery.runtime.Violation;
+import java.io.StringReader;
 import java.util.List;
 import java.util.Map;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,6 +28,7 @@ interface Parsing {
   static Map<String, Parsing> all() {
     ObjectMapper two = new ObjectMapper();
     JsonMapper three = JsonMapper.builder().build();
+    Gson gson = new Gson();
     return Map.of(
         "Jackson 2",
         of(
@@ -44,7 +49,17 @@ interface Parsing {
                 return new Result(three.readTree(parser), parser.violations());
               }
             },
-            three::readTree));
+            three::readTree),
+        "Gson",
+        of(
+            (json, validator, schema, onViolation) -> {
+              try (var reader =
+                  new ValidatingReader(new StringReader(json), validator, schema, onViolation)) {
+                JsonElement read = gson.fromJson(reader, JsonElement.class);
+                return new Result(read, reader.violations());
+              }
+            },
+            json -> gson.fromJson(json, JsonElement.class)));
   }
 
   /** How a library reads with the check. */
