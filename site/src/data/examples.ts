@@ -69,7 +69,7 @@ const first = ['SchemaDocument', 'JsonSchema'];
 /** What the short version of some files leaves out: Jackson's annotations, and which of ours. */
 export function leftOut(files: JavaFile[]): { jackson: boolean; annotations: string[] } {
   const imported = files.flatMap((file) =>
-    [...file.full.matchAll(/^import com\.xiantrimble\.schemabindery\.(?:annotation|validation)\.(\w+);/gm)]
+    [...file.full.matchAll(/^import com\.xiantrimble\.patterson\.(?:annotation|validation)\.(\w+);/gm)]
       .map((match) => match[1])
       .filter((name) => name !== 'Draft' && !new RegExp(`@${name}\\b`).test(file.short ?? '')),
   );

@@ -2,8 +2,8 @@ package com.example;
 
 import com.example.ShipmentSchema.Shipment;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xiantrimble.schemabindery.jackson2.ValidatingParser;
-import com.xiantrimble.schemabindery.runtime.OnViolation;
+import com.xiantrimble.patterson.jackson2.ValidatingParser;
+import com.xiantrimble.patterson.runtime.OnViolation;
 import java.io.IOException;
 import java.io.InputStream;
 

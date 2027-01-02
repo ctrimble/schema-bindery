@@ -1,10 +1,10 @@
 package com.example;
 
 import com.example.ShipmentSchema.Shipment;
-import com.xiantrimble.schemabindery.jsonb.SchemaDeserializer;
-import com.xiantrimble.schemabindery.jsonb.SchemaSerializer;
-import com.xiantrimble.schemabindery.runtime.OnViolation;
-import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
+import com.xiantrimble.patterson.jsonb.SchemaDeserializer;
+import com.xiantrimble.patterson.jsonb.SchemaSerializer;
+import com.xiantrimble.patterson.runtime.OnViolation;
+import com.xiantrimble.patterson.runtime.SchemaViolationException;
 import jakarta.json.bind.Jsonb;
 import jakarta.json.bind.JsonbBuilder;
 import jakarta.json.bind.JsonbConfig;

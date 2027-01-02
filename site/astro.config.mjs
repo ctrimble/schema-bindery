@@ -8,15 +8,16 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [
     starlight({
-      title: 'Schema Bindery',
+      title: 'Patterson',
       description:
         'JSON Schema binding for Java: classes from schema documents, and the documents back from the classes.',
       favicon: '/favicon.svg',
       logo: { src: './src/assets/logo.svg', alt: '' },
       social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/ctrimble/schema-bindery' },
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/ctrimble/patterson' },
       ],
       credits: false,
+      routeMiddleware: './src/titles.ts',
       customCss: [
         '@fontsource/ibm-plex-sans/latin-400.css',
         '@fontsource/ibm-plex-sans/latin-600.css',

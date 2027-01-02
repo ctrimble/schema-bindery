@@ -1,9 +1,9 @@
 package com.example;
 
 import com.example.ShipmentSchema.Shipment;
-import com.xiantrimble.schemabindery.jackson3.SchemaModule;
-import com.xiantrimble.schemabindery.runtime.OnViolation;
-import com.xiantrimble.schemabindery.runtime.SchemaViolationException;
+import com.xiantrimble.patterson.jackson3.SchemaModule;
+import com.xiantrimble.patterson.runtime.OnViolation;
+import com.xiantrimble.patterson.runtime.SchemaViolationException;
 import java.io.InputStream;
 import java.util.List;
 import tools.jackson.core.JacksonException;

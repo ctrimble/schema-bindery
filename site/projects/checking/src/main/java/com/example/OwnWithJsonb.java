@@ -1,8 +1,8 @@
 package com.example;
 
 import com.example.ShipmentSchema.Shipment;
-import com.xiantrimble.schemabindery.jsonb.ValidatingParser;
-import com.xiantrimble.schemabindery.runtime.OnViolation;
+import com.xiantrimble.patterson.jsonb.ValidatingParser;
+import com.xiantrimble.patterson.runtime.OnViolation;
 import jakarta.json.Json;
 import jakarta.json.bind.JsonbBuilder;
 import java.io.InputStream;
