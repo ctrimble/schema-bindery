@@ -4,33 +4,33 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.xiantrimble.patterson</groupId>
-    <artifactId>patterson</artifactId>
+    <groupId>com.xiantrimble.schemason</groupId>
+    <artifactId>schemason</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
-  <artifactId>patterson-site-tool</artifactId>
-  <name>Patterson: examples for the site</name>
+  <artifactId>schemason-site-tool</artifactId>
+  <name>Schemason: examples for the site</name>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-generator</artifactId>
+      <artifactId>schemason-generator</artifactId>
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-jackson2</artifactId>
+      <artifactId>schemason-jackson2</artifactId>
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-jackson3</artifactId>
+      <artifactId>schemason-jackson3</artifactId>
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-gson</artifactId>
+      <artifactId>schemason-gson</artifactId>
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-jsonb</artifactId>
+      <artifactId>schemason-jsonb</artifactId>
     </dependency>
     <dependency>
       <groupId>org.eclipse</groupId>
@@ -39,7 +39,7 @@
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-validation</artifactId>
+      <artifactId>schemason-validation</artifactId>
     </dependency>
     <dependency>
       <groupId>org.hibernate.validator</groupId>
@@ -70,7 +70,7 @@
             <phase>package</phase>
             <goals><goal>java</goal></goals>
             <configuration>
-              <mainClass>com.xiantrimble.patterson.site.Examples</mainClass>
+              <mainClass>com.xiantrimble.schemason.site.Examples</mainClass>
               <arguments>
                 <argument>${project.basedir}/../examples</argument>
                 <argument>${project.basedir}/../src/generated/examples.json</argument>
@@ -82,7 +82,7 @@
             <phase>package</phase>
             <goals><goal>java</goal></goals>
             <configuration>
-              <mainClass>com.xiantrimble.patterson.site.Projects</mainClass>
+              <mainClass>com.xiantrimble.schemason.site.Projects</mainClass>
               <arguments>
                 <argument>${project.basedir}/..</argument>
                 <argument>${project.basedir}/../../maven-plugin/target/classes/META-INF/maven/plugin.xml</argument>

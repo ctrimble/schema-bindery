@@ -4,13 +4,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>com.xiantrimble.patterson</groupId>
-  <artifactId>patterson</artifactId>
+  <groupId>com.xiantrimble.schemason</groupId>
+  <artifactId>schemason</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
-  <name>Patterson</name>
+  <name>Schemason</name>
   <description>JSON Schema binding for Java: classes from schema documents, and the documents back from the classes.</description>
-  <url>https://github.com/ctrimble/patterson</url>
+  <url>https://github.com/ctrimble/schemason</url>
 
   <licenses>
     <license>
@@ -29,9 +29,9 @@
   </developers>
 
   <scm>
-    <connection>scm:git:https://github.com/ctrimble/patterson.git</connection>
-    <developerConnection>scm:git:git@github.com:ctrimble/patterson.git</developerConnection>
-    <url>https://github.com/ctrimble/patterson</url>
+    <connection>scm:git:https://github.com/ctrimble/schemason.git</connection>
+    <developerConnection>scm:git:git@github.com:ctrimble/schemason.git</developerConnection>
+    <url>https://github.com/ctrimble/schemason</url>
   </scm>
 
   <modules>
@@ -76,42 +76,42 @@
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
-        <artifactId>patterson-annotations</artifactId>
+        <artifactId>schemason-annotations</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
-        <artifactId>patterson-runtime</artifactId>
+        <artifactId>schemason-runtime</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
-        <artifactId>patterson-jackson2</artifactId>
+        <artifactId>schemason-jackson2</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
-        <artifactId>patterson-jackson3</artifactId>
+        <artifactId>schemason-jackson3</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
-        <artifactId>patterson-gson</artifactId>
+        <artifactId>schemason-gson</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
-        <artifactId>patterson-jsonb</artifactId>
+        <artifactId>schemason-jsonb</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
-        <artifactId>patterson-validation</artifactId>
+        <artifactId>schemason-validation</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
-        <artifactId>patterson-generator</artifactId>
+        <artifactId>schemason-generator</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

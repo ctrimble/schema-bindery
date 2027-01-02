@@ -11,8 +11,8 @@
 
   <dependencies>
     <dependency>
-      <groupId>com.xiantrimble.patterson</groupId>
-      <artifactId>patterson-jsonb</artifactId>
+      <groupId>com.xiantrimble.schemason</groupId>
+      <artifactId>schemason-jsonb</artifactId>
       <version>0.1.0-SNAPSHOT</version>
     </dependency>
     <dependency>
@@ -26,8 +26,8 @@
   <build>
     <plugins>
       <plugin>
-        <groupId>com.xiantrimble.patterson</groupId>
-        <artifactId>patterson-maven-plugin</artifactId>
+        <groupId>com.xiantrimble.schemason</groupId>
+        <artifactId>schemason-maven-plugin</artifactId>
         <version>0.1.0-SNAPSHOT</version>
         <configuration>
           <packageName>com.example</packageName>

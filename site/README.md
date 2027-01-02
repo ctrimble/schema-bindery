@@ -15,7 +15,7 @@ Needs Node 22, Java 17 and Maven.
 `.github/workflows/site.yml` builds the site for every change on `develop` and puts it on GitHub Pages. It
 waits until the repository is public and Settings > Pages > Source is "GitHub Actions".
 
-The site is made for one address, `https://xiantrimble.com/patterson/`. The workflow passes the one that
+The site is made for one address, `https://xiantrimble.com/schemason/`. The workflow passes the one that
 the repository's settings give, as `SITE_ORIGIN` and `SITE_BASE` ([address.mjs](address.mjs)). So links
 between pages are relative in `.mdx` files, and use `to()` in components. The build stops at one that leads
 out of the site's folder.

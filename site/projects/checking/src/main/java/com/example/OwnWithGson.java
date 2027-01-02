@@ -2,8 +2,8 @@ package com.example;
 
 import com.example.ShipmentSchema.Shipment;
 import com.google.gson.Gson;
-import com.xiantrimble.patterson.gson.ValidatingReader;
-import com.xiantrimble.patterson.runtime.OnViolation;
+import com.xiantrimble.schemason.gson.ValidatingReader;
+import com.xiantrimble.schemason.runtime.OnViolation;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;

@@ -4,17 +4,17 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.xiantrimble.patterson</groupId>
-    <artifactId>patterson</artifactId>
+    <groupId>com.xiantrimble.schemason</groupId>
+    <artifactId>schemason</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
-  <artifactId>patterson-validation</artifactId>
-  <name>Patterson: validation</name>
+  <artifactId>schemason-validation</artifactId>
+  <name>Schemason: validation</name>
   <description>Reports broken rules through Jakarta Validation.</description>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-runtime</artifactId>
+      <artifactId>schemason-runtime</artifactId>
     </dependency>
     <dependency>
       <groupId>jakarta.validation</groupId>

@@ -1,8 +1,8 @@
 package com.example;
 
 import com.example.ShipmentSchema.Shipment;
-import com.xiantrimble.patterson.jackson3.ValidatingParser;
-import com.xiantrimble.patterson.runtime.OnViolation;
+import com.xiantrimble.schemason.jackson3.ValidatingParser;
+import com.xiantrimble.schemason.runtime.OnViolation;
 import java.io.InputStream;
 import tools.jackson.databind.json.JsonMapper;
 
