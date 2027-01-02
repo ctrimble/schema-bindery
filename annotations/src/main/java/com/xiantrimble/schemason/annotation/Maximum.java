@@ -6,7 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code maximum} keyword. */
+/** The {@code maximum} keyword: the greatest number there can be. */
 @JsonKeyword(value = "maximum", form = JsonKeyword.Form.JSON)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

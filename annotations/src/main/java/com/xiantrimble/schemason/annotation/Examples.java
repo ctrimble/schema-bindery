@@ -6,7 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code examples} keyword. */
+/** The {@code examples} keyword: values to show what is meant. */
 @JsonKeyword(value = "examples", form = JsonKeyword.Form.JSONS)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

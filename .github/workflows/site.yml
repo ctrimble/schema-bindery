@@ -3,18 +3,23 @@
 # It does nothing while the repository is private, or while Pages isn't set to "GitHub Actions" under
 # Settings > Pages. After that is set, start it once by hand (Actions > Website > Run workflow). From
 # then on it runs for every change on develop.
+#
+# For a pull request it builds the site, with the examples, the Javadoc and the check of all links, but
+# doesn't put it online.
 name: Website
 
 on:
   push:
     branches: [develop]
+  pull_request:
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  # One at a time for what goes online. A pull request has its own line, where only the newest counts.
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ready:
@@ -80,6 +85,7 @@ jobs:
 
   deploy:
     needs: build
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

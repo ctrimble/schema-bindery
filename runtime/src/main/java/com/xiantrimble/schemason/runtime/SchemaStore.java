@@ -382,6 +382,7 @@ public final class SchemaStore {
     return unevaluated || uses.values().stream().anyMatch(SchemaStore::usesUnevaluated);
   }
 
+  /** Whether a reference in the documents depends on the schemas that led to it. */
   public boolean usesDynamicReferences() {
     // Asked for every object that is read, so without a lock.
     if (!indexed) {

@@ -6,7 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code multipleOf} keyword. */
+/** The {@code multipleOf} keyword: a number has to be a multiple of this. */
 @JsonKeyword(value = "multipleOf", form = JsonKeyword.Form.JSON)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

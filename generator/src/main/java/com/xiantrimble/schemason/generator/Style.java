@@ -4,6 +4,9 @@ package com.xiantrimble.schemason.generator;
 public enum Style {
   /** Classes with getters and setters. */
   MUTABLE,
-  /** Records, each with a builder. */
+  /**
+   * Records, which can't change. They have builders unless {@link Options#builders()} says
+   * otherwise.
+   */
   RECORDS
 }

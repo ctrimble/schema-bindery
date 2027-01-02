@@ -13,7 +13,8 @@ Needs Node 22, Java 17 and Maven.
 ## Going online
 
 `.github/workflows/site.yml` builds the site for every change on `develop` and puts it on GitHub Pages. It
-waits until the repository is public and Settings > Pages > Source is "GitHub Actions".
+waits until the repository is public and Settings > Pages > Source is "GitHub Actions". For a pull request
+it only builds the site, which shows whether the examples, the Javadoc and the links are all right.
 
 The site is made for one address, `https://xiantrimble.com/schemason/`. The workflow passes the one that
 the repository's settings give, as `SITE_ORIGIN` and `SITE_BASE` ([address.mjs](address.mjs)). So links
@@ -22,6 +23,21 @@ out of the site's folder.
 
 `/third-party/` has the licenses of what the pages are made with. Add to `src/data/notices.ts` when the site
 gets another font, script or package that ends up in the pages.
+
+## The Javadoc
+
+`npm run build` and `npm run dev` also make one Javadoc for all the modules that people's code calls, in
+`public/apidocs/`, which isn't checked in. It is at `/apidocs/` on the site. To make it alone, and see it in
+`public/apidocs/index.html`:
+
+```sh
+npm run examples
+```
+
+Its settings are in [pom.xml](pom.xml), and its first page is [javadoc/overview.html](javadoc/overview.html).
+A new library module belongs in `<modules>` there, and its package in one of the `<groups>`. The build stops
+at a comment that Javadoc complains about, such as a link to a class that isn't there, and at a link out of
+the Javadoc that leads nowhere on the site.
 
 ## The projects
 

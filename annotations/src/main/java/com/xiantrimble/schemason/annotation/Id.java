@@ -6,11 +6,12 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code $id} keyword. */
+/** The {@code $id} keyword: the address of the schema. Since draft 6. */
 @JsonKeyword(value = "$id", form = JsonKeyword.Form.STRING)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.FIELD})
 public @interface Id {
+  /** The address as written in the schema. */
   String value();
 }

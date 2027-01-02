@@ -138,12 +138,14 @@ public final class Binder {
    * its JSON in memory first. Only what has to be seen whole is: a value with a {@code oneOf} or
    * {@code anyOf} to pick an option of, and what has no type of its own in Java or doesn't fit it.
    *
-   * <p>The object is the same as {@link #read} makes. Afterwards the parser is at the value's last
-   * token, also if the value doesn't fit. Only if the parser fails it stays where that was.
+   * <p>The object is the same as {@link #read(Object, Class)} makes. Afterwards the parser is at
+   * the value's last token, also if the value doesn't fit. Only if the parser fails it stays where
+   * that was.
    *
    * @throws MisfitException if the JSON as a whole is of a kind that the class can't hold
    * @throws SchemaViolationException if it breaks the class's schema, and this binder checks that on
-   *     reading. That takes the whole value. {@link Validator#tokens} checks without it.
+   *     reading. That takes the whole value.
+   *     {@link Validator#tokens(SchemaStore.Location, OnViolation)} checks without it.
    */
   public <T> T readTokens(TokenReader tokens, Class<T> type) {
     return checkOnRead ? read(tokens.value(), type) : bind(new Source(tokens), type);
@@ -154,8 +156,8 @@ public final class Binder {
    * is used. What fails is the {@link TokenReader}, with the error that it makes of the {@link
    * SchemaViolationException}. That comes before any other reason to refuse the value.
    *
-   * @param onViolation with {@link OnViolation#REPORT} nothing is checked here, as {@link #validate}
-   *     lists what is wrong with the object
+   * @param onViolation with {@link OnViolation#REPORT} nothing is checked here, as
+   *     {@link #validate(Object)} lists what is wrong with the object
    */
   public <T> T readTokens(TokenReader tokens, Class<T> type, OnViolation onViolation) {
     if (onViolation == OnViolation.REPORT) {

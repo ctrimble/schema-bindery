@@ -3,3 +3,4 @@ dist/
 preview/
 .astro/
 src/generated/
+public/apidocs/

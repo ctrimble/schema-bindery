@@ -6,11 +6,12 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code oneOf} keyword. */
+/** The {@code oneOf} keyword: a value has to match exactly one of these schemas. */
 @JsonKeyword(value = "oneOf", form = JsonKeyword.Form.SCHEMAS)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.FIELD})
 public @interface OneOf {
+  /** The schemas, in the order of the document. */
   Sub[] value();
 }

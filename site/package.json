@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "examples": "mvn -q -f pom.xml -DskipTests package",
+    "examples": "mvn -q -f pom.xml -DskipTests package javadoc:aggregate-no-fork",
     "prebuild": "npm run examples",
     "build": "astro build",
     "postbuild": "node scripts/check.mjs",

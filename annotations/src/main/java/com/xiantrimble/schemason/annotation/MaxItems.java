@@ -6,11 +6,12 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code maxItems} keyword. */
+/** The {@code maxItems} keyword: the most items an array can have. */
 @JsonKeyword(value = "maxItems", form = JsonKeyword.Form.INTEGER)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.FIELD})
 public @interface MaxItems {
+  /** The number of items. */
   long value();
 }

@@ -6,11 +6,12 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code $defs} keyword. */
+/** The {@code $defs} keyword: schemas for references to lead to. Since draft 2019-09. */
 @JsonKeyword(value = "$defs", form = JsonKeyword.Form.NAMED)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.FIELD})
 public @interface Defs {
+  /** The schemas by their names. */
   Named[] value();
 }

@@ -80,7 +80,7 @@ public final class StreamValidator {
   /**
    * A string, a number, {@code true}, {@code false} or {@code null}.
    *
-   * @param value gives it as {@link TokenValidator#value} wants it, if a schema cares
+   * @param value gives it as {@link TokenValidator#value(Supplier)} wants it, if a schema cares
    */
   public void value(Supplier<?> value) {
     if (isValue()) {

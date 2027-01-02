@@ -34,8 +34,9 @@ import java.util.Queue;
  * generated with the {@code jsonb} setting. By itself JSON-B goes by the getters of a class and
  * knows nothing of their names in JSON.
  *
- * <p>It reads whatever it can. {@link Binder#validate} lists the rules that an object breaks. What
- * breaks a rule isn't written. Pass a {@link Binder} to refuse it on reading too, or to write it.
+ * <p>It reads whatever it can. {@link Binder#validate(Object)} lists the rules that an object
+ * breaks. What breaks a rule isn't written. Pass a {@link Binder} to refuse it on reading too, or
+ * to write it.
  *
  * <p>Pass {@link OnViolation} to refuse it while the JSON is parsed. Each object of a generated class
  * is then checked token by token. {@link ValidatingParser} does that for whatever else reads JSON.

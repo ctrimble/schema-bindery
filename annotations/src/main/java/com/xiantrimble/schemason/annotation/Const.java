@@ -6,7 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code const} keyword. */
+/** The {@code const} keyword: the only value there can be. */
 @JsonKeyword(value = "const", form = JsonKeyword.Form.JSON)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

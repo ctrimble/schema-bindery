@@ -83,6 +83,7 @@ export default defineConfig({
             'reference/conflicting-rules',
             'reference/limits',
             { label: 'All examples', link: '/examples/' },
+            { label: 'Javadoc', link: '/apidocs/' },
           ],
         },
       ],
