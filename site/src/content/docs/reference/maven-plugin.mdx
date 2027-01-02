@@ -8,8 +8,8 @@ import PluginSettings from '../../../components/PluginSettings.astro';
 import ProjectFile from '../../../components/ProjectFile.astro';
 
 [Getting started](../../start/getting-started/) has a whole `pom.xml` with the plugin in it. It works with
-Maven 3.6.3 or later, on Java 17 or later. There is no release yet, so run `mvn install` in the folder
-of Schema Bindery first.
+Maven 3.6.3 or later, on Java 17 or later. There is no release yet, so run `mvn install` in a
+clone of Patterson first.
 
 ## Settings
 
@@ -18,18 +18,18 @@ Each of these goes under the plugin's `<configuration>`. Only `packageName` has 
 <PluginSettings />
 
 A setting that isn't in the `pom.xml` can also come from Maven's command line, with
-`schemaBindery.` before its name:
+`patterson.` before its name:
 
 ```sh
-mvn compile -DschemaBindery.style=records
+mvn compile -Dpatterson.style=records
 ```
 
-The goal for tests reads two of them under other names there: `schemaBindery.testSchemas` and
-`schemaBindery.testOutput`.
+The goal for tests reads two of them under other names there: `patterson.testSchemas` and
+`patterson.testOutput`.
 
 ## For Gson
 
-In a project with Gson, set `jackson` to `false`, and use the artifact `schema-bindery-gson`:
+In a project with Gson, set `jackson` to `false`, and use the artifact `patterson-gson`:
 
 <ProjectFile path="gson/pom.xml" part="<configuration>" />
 
@@ -40,7 +40,7 @@ started](../../start/getting-started/#with-gson) shows both.
 ## For JSON-B
 
 In a project with JSON-B, set `jackson` to `false` and `jsonb` to `true`, and use the artifact
-`schema-bindery-jsonb`:
+`patterson-jsonb`:
 
 <ProjectFile path="jsonb/pom.xml" part="<configuration>" />
 
@@ -60,7 +60,7 @@ Their schemas can't refer to each other either, except from those for tests.
 ## Classes for tests
 
 The goal `generate-test`, as in `samples` above, reads `src/test/json-schema`. Its classes go to
-`target/generated-test-sources/schema-bindery`, and only the tests can see them.
+`target/generated-test-sources/patterson`, and only the tests can see them.
 
 ## When it runs
 

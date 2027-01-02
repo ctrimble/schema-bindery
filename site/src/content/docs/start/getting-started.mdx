@@ -15,11 +15,11 @@ A Maven plugin makes the classes on every build. You need Java 17 or later and M
 
 <Steps>
 
-1. Build Schema Bindery once. There is no release yet, so this puts it in your local Maven repository.
+1. Build Patterson once. There is no release yet, so this puts it in your local Maven repository.
 
    ```sh
-   git clone https://github.com/ctrimble/schema-bindery
-   cd schema-bindery
+   git clone https://github.com/ctrimble/patterson
+   cd patterson
    mvn install
    ```
 
@@ -28,7 +28,7 @@ A Maven plugin makes the classes on every build. You need Java 17 or later and M
 
    <ProjectFile path="shop/pom.xml" mark={['<dependency>', '<plugin>']} />
 
-   For Jackson 2 the artifact is `schema-bindery-jackson2`. The generated classes are the same for both.
+   For Jackson 2 the artifact is `patterson-jackson2`. The generated classes are the same for both.
    [Gson](#with-gson) and [JSON-B](#with-json-b) need a line or two more.
 
 3. Put your schemas in `src/main/json-schema`. The plugin reads every `.json` file under it. A
@@ -42,7 +42,7 @@ A Maven plugin makes the classes on every build. You need Java 17 or later and M
    mvn compile
    ```
 
-   The source goes to `target/generated-sources/schema-bindery` and is compiled with your own.
+   The source goes to `target/generated-sources/patterson` and is compiled with your own.
 
 </Steps>
 
@@ -70,7 +70,7 @@ Your application only gets the runtime and the module for Jackson. The generator
 
 ## With Gson
 
-Take the artifact `schema-bindery-gson` instead:
+Take the artifact `patterson-gson` instead:
 
 <ProjectFile path="gson/pom.xml" part="<dependency>" />
 
@@ -99,7 +99,7 @@ writes names that aren't in the schema. The same program with `new Gson()` print
 
 ## With JSON-B
 
-JSON-B is the standard of Jakarta EE. Take the artifact `schema-bindery-jsonb`, and an implementation if
+JSON-B is the standard of Jakarta EE. Take the artifact `patterson-jsonb`, and an implementation if
 your server doesn't bring one. This one is Yasson:
 
 <ProjectFile path="jsonb/pom.xml" part="<dependencies>" />
@@ -130,7 +130,7 @@ writes names that aren't in the schema. The same program with `JsonbBuilder.crea
 
 ## Without the plugin
 
-The generator also has a command line. Run it from the folder of Schema Bindery, with the package, the
+The generator also has a command line. Run it from the folder of the clone, with the package, the
 folder for the source and the folder with the schemas:
 
 ```sh

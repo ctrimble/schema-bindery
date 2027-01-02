@@ -59,7 +59,7 @@ The command line and the plugin run the same class, `SchemaFolder`, and take the
 list, `Setting`. A setting added there appears on the command line by itself, and the plugin doesn't
 compile until it has it too.
 
-The plugin keeps a record of each execution in `target/schema-bindery`: a hash of the schemas, the
+The plugin keeps a record of each execution in `target/patterson`: a hash of the schemas, the
 settings and the generator, and the files it wrote with their hashes. The same hashes mean there is
 nothing to do. The record also says which files to remove when a schema, or a whole execution, is gone.
 Only files that are in a record and start with the generator's comment are ever removed.

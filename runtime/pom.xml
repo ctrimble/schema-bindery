@@ -4,17 +4,17 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.xiantrimble.schemabindery</groupId>
-    <artifactId>schema-bindery</artifactId>
+    <groupId>com.xiantrimble.patterson</groupId>
+    <artifactId>patterson</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
-  <artifactId>schema-bindery-runtime</artifactId>
-  <name>Schema Bindery: runtime</name>
+  <artifactId>patterson-runtime</artifactId>
+  <name>Patterson: runtime</name>
   <description>Recreates schemas from generated classes, checks JSON against them, and binds it.</description>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>schema-bindery-annotations</artifactId>
+      <artifactId>patterson-annotations</artifactId>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
