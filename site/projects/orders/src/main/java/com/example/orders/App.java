@@ -4,8 +4,8 @@ import com.example.orders.CourierSchema.Courier;
 import com.example.orders.OrderSchema.Order;
 import com.example.people.PersonSchema.Person;
 import com.example.people.PersonSchema.PersonLike;
-import com.xiantrimble.patterson.jackson3.SchemaModule;
-import com.xiantrimble.patterson.runtime.Binder;
+import com.xiantrimble.schemason.jackson3.SchemaModule;
+import com.xiantrimble.schemason.runtime.Binder;
 import java.util.List;
 import tools.jackson.databind.json.JsonMapper;
 

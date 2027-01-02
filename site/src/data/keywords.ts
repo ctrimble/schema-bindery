@@ -127,11 +127,11 @@ const rows: [group: string, entries: [string, string, string, string][]][] = [
 const project = resolve(process.cwd(), '..');
 const metaSchemas = join(
   project,
-  'runtime/src/main/resources/com/xiantrimble/patterson/runtime/metaschemas',
+  'runtime/src/main/resources/com/xiantrimble/schemason/runtime/metaschemas',
 );
 const annotations = join(
   project,
-  'annotations/src/main/java/com/xiantrimble/patterson/annotation',
+  'annotations/src/main/java/com/xiantrimble/schemason/annotation',
 );
 
 const own = new Map<string, Set<Draft>>();

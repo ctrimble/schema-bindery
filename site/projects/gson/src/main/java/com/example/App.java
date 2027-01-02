@@ -3,7 +3,7 @@ package com.example;
 import com.example.GuestSchema.Guest;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.xiantrimble.patterson.gson.SchemaAdapterFactory;
+import com.xiantrimble.schemason.gson.SchemaAdapterFactory;
 
 public class App {
   public static void main(String[] args) {

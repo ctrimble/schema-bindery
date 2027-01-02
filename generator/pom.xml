@@ -4,17 +4,17 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.xiantrimble.patterson</groupId>
-    <artifactId>patterson</artifactId>
+    <groupId>com.xiantrimble.schemason</groupId>
+    <artifactId>schemason</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
-  <artifactId>patterson-generator</artifactId>
-  <name>Patterson: generator</name>
+  <artifactId>schemason-generator</artifactId>
+  <name>Schemason: generator</name>
   <description>Generates Java source from JSON Schema documents.</description>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-runtime</artifactId>
+      <artifactId>schemason-runtime</artifactId>
     </dependency>
     <dependency>
       <groupId>com.palantir.javapoet</groupId>
@@ -34,7 +34,7 @@
         <artifactId>exec-maven-plugin</artifactId>
         <version>3.6.2</version>
         <configuration>
-          <mainClass>com.xiantrimble.patterson.generator.Main</mainClass>
+          <mainClass>com.xiantrimble.schemason.generator.Main</mainClass>
         </configuration>
       </plugin>
     </plugins>

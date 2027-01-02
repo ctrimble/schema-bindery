@@ -1,8 +1,8 @@
 package com.example;
 
 import com.example.GuestSchema.Guest;
-import com.xiantrimble.patterson.jsonb.SchemaDeserializer;
-import com.xiantrimble.patterson.jsonb.SchemaSerializer;
+import com.xiantrimble.schemason.jsonb.SchemaDeserializer;
+import com.xiantrimble.schemason.jsonb.SchemaSerializer;
 import jakarta.json.bind.Jsonb;
 import jakarta.json.bind.JsonbBuilder;
 import jakarta.json.bind.JsonbConfig;

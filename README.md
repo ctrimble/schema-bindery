@@ -1,4 +1,4 @@
-# Patterson: JSON Schema binding for Java
+# Schemason: JSON Schema binding for Java
 
 Free to use under the [Apache License 2.0](LICENSE). [The classes you generate are yours](#license).
 
@@ -17,8 +17,8 @@ with `mvn install`. Then a project names the plugin in its `pom.xml` and gets it
 ```xml
 <dependencies>
   <dependency>
-    <groupId>com.xiantrimble.patterson</groupId>
-    <artifactId>patterson-jackson3</artifactId>  <!-- or -jackson2, -gson or -jsonb -->
+    <groupId>com.xiantrimble.schemason</groupId>
+    <artifactId>schemason-jackson3</artifactId>  <!-- or -jackson2, -gson or -jsonb -->
     <version>0.1.0-SNAPSHOT</version>
   </dependency>
 </dependencies>
@@ -26,8 +26,8 @@ with `mvn install`. Then a project names the plugin in its `pom.xml` and gets it
 <build>
   <plugins>
     <plugin>
-      <groupId>com.xiantrimble.patterson</groupId>
-      <artifactId>patterson-maven-plugin</artifactId>
+      <groupId>com.xiantrimble.schemason</groupId>
+      <artifactId>schemason-maven-plugin</artifactId>
       <version>0.1.0-SNAPSHOT</version>
       <configuration>
         <packageName>com.example.shop</packageName>
@@ -43,7 +43,7 @@ with `mvn install`. Then a project names the plugin in its `pom.xml` and gets it
 ```
 
 It reads every `.json` file under `src/main/json-schema`. The source goes to
-`target/generated-sources/patterson` and is compiled with the project's own.
+`target/generated-sources/schemason` and is compiled with the project's own.
 
 With Gson, add `<jackson>false</jackson>` to the configuration. Gson has no use for Jackson's
 annotations, and without Jackson in the project the classes don't compile with them.
@@ -57,7 +57,7 @@ class they belong to.
 
 ### Settings
 
-Each goes under `<configuration>`, or on Maven's command line, such as `-Dpatterson.style=records`.
+Each goes under `<configuration>`, or on Maven's command line, such as `-Dschemason.style=records`.
 The generator's own command line has the same ones.
 
 | In the `pom.xml` | Command line | What it does |
@@ -350,7 +350,7 @@ rules: `validate` and writing do.
 ### With Jakarta Validation
 
 `<validation>true</validation>` puts one constraint, `@MatchesSchema`, on the generated classes. Add
-`patterson-validation` to the application's dependencies, and its own validator reports the same problems, each with the path of the Java
+`schemason-validation` to the application's dependencies, and its own validator reports the same problems, each with the path of the Java
 property:
 
 ```java
@@ -400,10 +400,10 @@ Order.class.getDeclaredField("id").getAnnotation(Pattern.class).value();
 
 ## License
 
-Patterson is under the [Apache License 2.0](LICENSE). You can use, change and share it, also in
+Schemason is under the [Apache License 2.0](LICENSE). You can use, change and share it, also in
 commercial and closed software, as long as you keep the license and the [notices](NOTICE) with it.
 
-The license doesn't reach the classes you generate. They come from your schemas, and Patterson's
+The license doesn't reach the classes you generate. They come from your schemas, and Schemason's
 authors claim no rights in them, including the parts that are the same in every class. Use them under
 any terms you like, without a notice. The jars they need at run time stay under the Apache License.
 

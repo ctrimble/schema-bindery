@@ -1,7 +1,7 @@
 package com.example;
 
 import com.example.BookSchema.Book;
-import com.xiantrimble.patterson.jackson3.SchemaModule;
+import com.xiantrimble.schemason.jackson3.SchemaModule;
 import java.util.List;
 import tools.jackson.databind.json.JsonMapper;
 

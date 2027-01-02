@@ -11,8 +11,8 @@
 
   <dependencies>
     <dependency>
-      <groupId>com.xiantrimble.patterson</groupId>
-      <artifactId>patterson-jackson3</artifactId>
+      <groupId>com.xiantrimble.schemason</groupId>
+      <artifactId>schemason-jackson3</artifactId>
       <version>0.1.0-SNAPSHOT</version>
     </dependency>
   </dependencies>
@@ -20,8 +20,8 @@
   <build>
     <plugins>
       <plugin>
-        <groupId>com.xiantrimble.patterson</groupId>
-        <artifactId>patterson-maven-plugin</artifactId>
+        <groupId>com.xiantrimble.schemason</groupId>
+        <artifactId>schemason-maven-plugin</artifactId>
         <version>0.1.0-SNAPSHOT</version>
         <configuration>
           <packageName>com.example.people</packageName>

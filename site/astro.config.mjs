@@ -8,13 +8,13 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [
     starlight({
-      title: 'Patterson',
+      title: 'Schemason',
       description:
         'JSON Schema binding for Java: classes from schema documents, and the documents back from the classes.',
       favicon: '/favicon.svg',
       logo: { src: './src/assets/logo.svg', alt: '' },
       social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/ctrimble/patterson' },
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/ctrimble/schemason' },
       ],
       credits: false,
       routeMiddleware: './src/titles.ts',

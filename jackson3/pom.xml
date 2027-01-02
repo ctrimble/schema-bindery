@@ -4,17 +4,17 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.xiantrimble.patterson</groupId>
-    <artifactId>patterson</artifactId>
+    <groupId>com.xiantrimble.schemason</groupId>
+    <artifactId>schemason</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
-  <artifactId>patterson-jackson3</artifactId>
-  <name>Patterson: jackson3</name>
+  <artifactId>schemason-jackson3</artifactId>
+  <name>Schemason: jackson3</name>
   <description>Reads and writes generated classes with Jackson 3.</description>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>patterson-runtime</artifactId>
+      <artifactId>schemason-runtime</artifactId>
     </dependency>
     <dependency>
       <groupId>tools.jackson.core</groupId>
