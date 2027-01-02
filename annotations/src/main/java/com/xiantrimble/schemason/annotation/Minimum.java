@@ -6,7 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code minimum} keyword. */
+/** The {@code minimum} keyword: the least number there can be. */
 @JsonKeyword(value = "minimum", form = JsonKeyword.Form.JSON)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

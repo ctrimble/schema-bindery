@@ -52,7 +52,8 @@ public final class Validator {
   /**
    * Starts to check a value that comes in token by token, such as from a parser.
    *
-   * <p>It gives the same answers as {@link #validate} without having the value in memory.
+   * <p>It gives the same answers as {@link #validate(SchemaStore.Location, Object)} without having
+   * the value in memory.
    *
    * @param onViolation what to do about a broken rule
    */

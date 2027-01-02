@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Schemason</title></head>
+<body>
+<p>Schemason generates Java classes from JSON Schema documents, and puts the documents back together from
+the classes. This is the reference for its own classes. <a href="{@docRoot}/../">The website</a> shows how
+to use them, and has <a href="{@docRoot}/../start/getting-started/">a place to start</a>.</p>
+
+<p>Where to look:</p>
+<ul>
+<li>To read and write JSON, take the class for your library:
+{@link com.xiantrimble.schemason.jackson3.SchemaModule} for Jackson 3,
+{@link com.xiantrimble.schemason.jackson2.SchemaModule} for Jackson 2,
+{@link com.xiantrimble.schemason.gson.SchemaAdapterFactory} for Gson, or
+{@link com.xiantrimble.schemason.jsonb.SchemaDeserializer} and
+{@link com.xiantrimble.schemason.jsonb.SchemaSerializer} for JSON-B.</li>
+<li>To find out which rules an object breaks, see
+{@link com.xiantrimble.schemason.runtime.Binder#validate(java.lang.Object) Binder.validate} and
+{@link com.xiantrimble.schemason.runtime.Violation}.</li>
+<li>To check JSON while it is parsed, see {@link com.xiantrimble.schemason.runtime.OnViolation}.</li>
+<li>To get the schemas back, see {@link com.xiantrimble.schemason.runtime.SchemaCatalog}.</li>
+<li>To generate classes from your own code, see
+{@link com.xiantrimble.schemason.generator.Generator}. In a Maven build, use
+<a href="{@docRoot}/../reference/maven-plugin/">the plugin</a>.</li>
+</ul>
+</body>
+</html>

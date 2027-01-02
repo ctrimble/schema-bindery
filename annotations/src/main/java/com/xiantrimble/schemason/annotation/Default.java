@@ -6,7 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code default} keyword. */
+/** The {@code default} keyword: the value to suggest where there is none. */
 @JsonKeyword(value = "default", form = JsonKeyword.Form.JSON)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

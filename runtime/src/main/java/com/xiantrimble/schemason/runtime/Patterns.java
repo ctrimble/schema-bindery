@@ -10,8 +10,8 @@ import java.util.regex.PatternSyntaxException;
  * Turns the regular expressions of schemas, which follow ECMAScript, into Java's.
  *
  * <p>They mean what they mean in ECMAScript with its {@code u} flag. What that flag forbids, such as
- * a lone {@code &#123;}, means what it does without the flag. What ECMAScript has no meaning for,
- * such as {@code (?i)}, is left to Java.
+ * a lone <code>&#123;</code>, means what it does without the flag. What ECMAScript has no meaning
+ * for, such as {@code (?i)}, is left to Java.
  *
  * <p>Two differences remain. A look-behind without a maximum length is refused, and a reference to a
  * group that took no part in the match fails, where ECMAScript matches nothing and goes on.

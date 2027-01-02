@@ -6,11 +6,12 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code propertyNames} keyword. */
+/** The {@code propertyNames} keyword: the schema for the names of an object's properties. */
 @JsonKeyword(value = "propertyNames", form = JsonKeyword.Form.SCHEMA)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.FIELD})
 public @interface PropertyNames {
+  /** The schema. */
   Sub value();
 }

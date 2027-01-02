@@ -76,7 +76,7 @@ public final class SchemaFolder {
    * @param schemas the folder with the schemas
    * @param output the folder for the source. It is made if it isn't there.
    * @param encoding how to write the source
-   * @param classes where the classes of {@link Settings#uses} are, with what they need. It has to
+   * @param classes where the classes of {@link Settings#uses()} are, with what they need. It has to
    *     get this library's own annotations from the same place as this class.
    */
   public SchemaFolder(

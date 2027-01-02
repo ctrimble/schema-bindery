@@ -31,4 +31,58 @@
     <module>projects/orders</module>
     <module>tool</module>
   </modules>
+
+  <build>
+    <plugins>
+      <plugin>
+        <!--
+          One Javadoc for the modules that people's code calls, in public/apidocs. The Maven plugin isn't
+          in it, as its settings have a page of their own. A comment that Javadoc complains about stops
+          the build. Only missing comments don't.
+        -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.12.0</version>
+        <inherited>false</inherited>
+        <configuration>
+          <!-- The plugin makes the folder apidocs in there. -->
+          <outputDirectory>${project.basedir}/public</outputDirectory>
+          <excludePackageNames>com.xiantrimble.schemason.maven:com.xiantrimble.schemason.site:com.example:com.example.*</excludePackageNames>
+          <release>17</release>
+          <encoding>UTF-8</encoding>
+          <doclint>all,-missing</doclint>
+          <additionalOptions>
+            <additionalOption>-Werror</additionalOption>
+          </additionalOptions>
+          <quiet>true</quiet>
+          <author>false</author>
+          <version>false</version>
+          <notimestamp>true</notimestamp>
+          <overview>${project.basedir}/javadoc/overview.html</overview>
+          <windowtitle>Schemason Javadoc</windowtitle>
+          <doctitle>Schemason</doctitle>
+          <header><![CDATA[<a href="{@docRoot}/../">Website</a>]]></header>
+          <bottom><![CDATA[<a href="{@docRoot}/../">Schemason's website</a>. The source is on <a href="https://github.com/ctrimble/schemason">GitHub</a>, under the Apache License 2.0.]]></bottom>
+          <groups>
+            <group>
+              <title>JSON libraries</title>
+              <packages>com.xiantrimble.schemason.jackson3:com.xiantrimble.schemason.jackson2:com.xiantrimble.schemason.gson:com.xiantrimble.schemason.jsonb</packages>
+            </group>
+            <group>
+              <title>Jakarta Validation</title>
+              <packages>com.xiantrimble.schemason.validation</packages>
+            </group>
+            <group>
+              <title>Generated classes</title>
+              <packages>com.xiantrimble.schemason.runtime:com.xiantrimble.schemason.annotation</packages>
+            </group>
+            <group>
+              <title>Generator</title>
+              <packages>com.xiantrimble.schemason.generator</packages>
+            </group>
+          </groups>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>

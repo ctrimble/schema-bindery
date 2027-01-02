@@ -6,11 +6,15 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** The {@code $dynamicRef} keyword. */
+/**
+ * The {@code $dynamicRef} keyword: a reference whose target depends on the schemas that led here.
+ * In draft 2020-12.
+ */
 @JsonKeyword(value = "$dynamicRef", form = JsonKeyword.Form.STRING)
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.FIELD})
 public @interface DynamicRef {
+  /** The reference as written in the schema. */
   String value();
 }

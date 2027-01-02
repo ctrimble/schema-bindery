@@ -18,14 +18,14 @@ import java.util.regex.Pattern;
  * Checks one JSON value while it comes in token by token.
  *
  * <p>It sits between a parser and whatever reads from it. An adapter for a JSON library calls one
- * method for each token, and passes the token on. {@link Validator#tokens} makes one for each
- * value.
+ * method for each token, and passes the token on.
+ * {@link Validator#tokens(SchemaStore.Location, OnViolation)} makes one for each value.
  *
- * <p><b>How it works.</b> Every object or array that is open has a {@link Level}. That holds one
- * {@link Evaluation} for each schema that applies to it, such as the schema itself, what it refers
- * to and each option of a {@code oneOf}. All of them see every token. What a token settles is
- * settled there, and the rest when the object or array closes. A schema whose turn is only known
- * then, such as a {@code then}, is checked along, and its problems count if its turn comes.
+ * <p><b>How it works.</b> For every object or array that is open, all the schemas that apply to it
+ * are checked side by side: the schema itself, what it refers to and each option of a {@code
+ * oneOf}. All of them see every token. What a token settles is settled there, and the rest when the
+ * object or array closes. A schema whose turn is only known then, such as a {@code then}, is
+ * checked along, and its problems count if its turn comes.
  *
  * <p><b>What it keeps.</b> For each open object or array the counts, the names of its properties
  * and the state of its schemas. Values are kept only for {@code uniqueItems}, and for an {@code
@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  * Problems are kept that only count if a schema's turn comes, and those that were found.
  *
  * <p>The methods throw {@link SchemaViolationException} as {@link OnViolation} says. After that the
- * check is over, and {@link #violations} has what was found. Not for use from several threads.
+ * check is over, and {@link #violations()} has what was found. Not for use from several threads.
  */
 public final class TokenValidator {
   // Whether anyone needs to know what is wrong with a value, or only that something is.

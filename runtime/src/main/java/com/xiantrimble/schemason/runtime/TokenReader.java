@@ -7,23 +7,32 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * JSON that a parser gives token by token, for {@link Binder#readTokens}.
+ * JSON that a parser gives token by token, for {@link Binder#readTokens(TokenReader, Class)}.
  *
  * <p>An adapter for a JSON library puts one of these around the library's parser.
  */
 public interface TokenReader {
   /** What the parser is at. */
   enum Token {
+    /** An object starts. */
     START_OBJECT,
     /** The name of a property. */
     NAME,
+    /** An object ends. */
     END_OBJECT,
+    /** An array starts. */
     START_ARRAY,
+    /** An array ends. */
     END_ARRAY,
+    /** A string. */
     STRING,
+    /** A number. */
     NUMBER,
+    /** {@code true}. */
     TRUE,
+    /** {@code false}. */
     FALSE,
+    /** {@code null}. */
     NULL,
     /** A Java value that isn't one of JSON's, for a converter. Parsers don't give this. */
     OTHER
